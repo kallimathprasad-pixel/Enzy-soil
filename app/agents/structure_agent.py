@@ -38,13 +38,13 @@ class ProteinStructureIntelligenceAgent(BaseResearchAgent):
             },
             {
                 "structural_feature": "Substrate Binding Pocket Accessibility",
-                "observation": f"Hydrophobic channel permits xenobiotic entry of {pesticide}; pocket volume ~ 850 Å³.",
-                "confidence_tier": "Computational Cavity Analysis"
+                "observation": f"Substrate access channel accommodation evaluated for {pesticide}; precise pocket volume requires cavity profiling (CASTp/fpocket).",
+                "confidence_tier": "Structural Homology Cavity Inspection"
             },
             {
                 "structural_feature": "Representative Experimental Structure",
                 "observation": f"Homolog template: {template}",
-                "confidence_tier": "RCSB PDB High Resolution (< 2.2 Å)"
+                "confidence_tier": "RCSB PDB High Resolution Curated Scaffold"
             }
         ]
 
@@ -54,14 +54,17 @@ class ProteinStructureIntelligenceAgent(BaseResearchAgent):
             f"Substrate channel demonstrates accessibility for halogenated/aromatic side chains."
         )
 
+        citations = ["AlphaFold Protein Structure Database (EMBL-EBI)"]
+        if template and ("PDB" in template.upper() or len(template.strip()) == 4):
+            citations.insert(0, f"RCSB PDB Database (Template: {template})")
+        else:
+            citations.insert(0, f"RCSB PDB Structural Homology Archive ({template})")
+
         return self.create_output(
             summary=summary,
             findings=findings,
             confidence=0.91,
-            evidence_citations=[
-                "RCSB PDB Database (Experimental Entries: 1DPT, 2F7D, 1P42)",
-                "AlphaFold Protein Structure Database (EMBL-EBI)"
-            ],
+            evidence_citations=citations,
             uncertainties=[
                 "Active site loops may undergo induced fit conformational shifts upon pesticide docking.",
                 "Predicted AlphaFold pLDDT scores may drop below 70 in flexible surface loops."

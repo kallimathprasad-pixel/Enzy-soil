@@ -23,6 +23,7 @@ from .quality_api import router as quality_router
 from .engine_api import router as engine_router
 from .intelligence_api import router as intelligence_router
 from .eslm.api import router as eslm_router
+from .scientific_integrity_engine import MolecularStructureParser
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -73,13 +74,22 @@ PATHWAYS_REFERENCE = {
             "representative_organisms": ["Pseudomonas sp. ADP", "Arthrobacter aurescens TC1", "Nocardioides sp."]
         },
         {
-            "class_name": "Non-Heme Iron Dioxygenases",
-            "ec_number": "EC 1.13.11 / EC 1.14.12",
-            "key_enzymes": ["TfdA (alpha-ketoglutarate-dependent)", "TfdB", "TfdC", "Dmo (Dicamba demethylase)", "Rieske oxygenases"],
-            "target_compounds": "2,4-D, Dicamba, MCPA, 2,4,5-T",
-            "cofactors": "Non-heme Fe(II), alpha-ketoglutarate, Ascorbate reducing agent",
-            "reaction_mechanism": "Oxidative ether cleavage producing glyoxylate and 2,4-dichlorophenol (2,4-DCP), followed by subsequent ring hydroxylation and ortho/meta ring fission.",
-            "representative_organisms": ["Cupriavidus necator JMP134", "Burkholderia cepacia", "Sphingomonas sp.", "Stenotrophomonas maltophilia"]
+            "class_name": "Non-Heme Fe(II) / alpha-Ketoglutarate-Dependent Dioxygenases (TfdA)",
+            "ec_number": "EC 1.14.11.-",
+            "key_enzymes": ["TfdA (2,4-D dioxygenase)", "TfdB", "TfdC"],
+            "target_compounds": "2,4-D, MCPA, 2,4,5-T, Chlorophenoxyalkanoic acids",
+            "cofactors": "Non-heme Fe(II), alpha-ketoglutarate, Ascorbate reducing agent, O2",
+            "reaction_mechanism": "Oxidative ether cleavage coupled to alpha-ketoglutarate decarboxylation yielding 2,4-dichlorophenol and glyoxylate.",
+            "representative_organisms": ["Cupriavidus necator JMP134", "Burkholderia cepacia", "Sphingomonas sp."]
+        },
+        {
+            "class_name": "Rieske Non-Heme Iron Oxygenases (Dicamba O-Demethylase)",
+            "ec_number": "EC 1.14.13.- / EC 1.14.14.-",
+            "key_enzymes": ["Dicamba O-demethylase (DMO / Dmt)"],
+            "target_compounds": "Dicamba, 3,6-dichloro-2-methoxybenzoic acid, halogenated methoxybenzoates",
+            "cofactors": "NADH, Molecular Oxygen (O2), Non-Heme Fe(II), Rieske [2Fe-2S] cluster",
+            "reaction_mechanism": "Three-component electron transfer (reductase -> ferredoxin -> oxygenase) activating molecular oxygen at a mononuclear Fe(II) center to catalyze methyl ether O-demethylation producing 3,6-DCSA and formaldehyde.",
+            "representative_organisms": ["Stenotrophomonas maltophilia strain DI-6 / DI-42", "Sphingomonas sp."]
         },
         {
             "class_name": "Cytochrome P450 Monooxygenases",
@@ -146,6 +156,26 @@ PATHWAYS_REFERENCE = {
                 {"step": 1, "pathway_branch": "Branch A (Oxidoreductase pathway)", "reaction": "C-N bond oxidative cleavage", "enzyme": "Glyphosate oxidoreductase (GOX)", "substrate": "Glyphosate", "product": "Aminomethylphosphonic acid (AMPA) + Glyoxylate"},
                 {"step": 2, "pathway_branch": "Branch B (C-P Lyase pathway)", "reaction": "C-P bond cleavage", "enzyme": "C-P Lyase complex (PhnC-PhnM)", "substrate": "Glyphosate", "product": "Sarcosine + Inorganic Phosphate (Pi)"},
                 {"step": 3, "reaction": "Downstream mineralization", "enzyme": "Sarcosine oxidase / Phosphatases", "substrate": "Sarcosine / AMPA", "product": "Glycine, Formaldehyde, Pi -> Biomass & CO2"}
+            ]
+        },
+        {
+            "pesticide": "Dicamba",
+            "category": "Benzoic acid herbicide",
+            "steps": [
+                {"step": 1, "reaction": "Oxidative O-demethylation", "enzyme": "Dicamba O-demethylase (DMO, EC 1.14.13.-, Rieske oxygenase system)", "substrate": "Dicamba", "product": "3,6-Dichlorosalicylic acid (3,6-DCSA) + Formaldehyde"},
+                {"step": 2, "reaction": "Oxidative decarboxylation & hydroxylation", "enzyme": "Salicylate 1-hydroxylase (EC 1.14.13.1)", "substrate": "3,6-Dichlorosalicylic acid (3,6-DCSA)", "product": "3,6-Dichlorocatechol + CO2"},
+                {"step": 3, "reaction": "Aromatic intradiol (ortho) ring fission", "enzyme": "Chlorocatechol 1,2-dioxygenase (EC 1.13.11.-)", "substrate": "3,6-Dichlorocatechol", "product": "2,5-Dichloromuconate"},
+                {"step": 4, "reaction": "Cycloisomerization & mineralization", "enzyme": "Chloromuconate cycloisomerase / Beta-ketoadipate enzymes", "substrate": "2,5-Dichloromuconate", "product": "Succinate + Acetate + CO2 + 2 Cl-"}
+            ]
+        },
+        {
+            "pesticide": "Dichlorvos",
+            "category": "Organophosphate insecticide (Acyclic Vinyl Phosphate)",
+            "steps": [
+                {"step": 1, "reaction": "Vinyl phosphoester hydrolysis", "enzyme": "Organophosphorus hydrolase / esterase (EC 3.1.8.1 / EC 3.1.1.2)", "substrate": "Dichlorvos", "product": "Dimethyl phosphate (DMP) + 2,2-Dichloroacetaldehyde"},
+                {"step": 2, "reaction": "Aldehyde oxidation", "enzyme": "Aldehyde dehydrogenase (EC 1.2.1.3)", "substrate": "2,2-Dichloroacetaldehyde", "product": "Dichloroacetic acid"},
+                {"step": 3, "reaction": "Haloalkanoate dehalogenation", "enzyme": "Haloalkanoate dehalogenase (EC 3.8.1.3)", "substrate": "Dichloroacetic acid", "product": "Glyoxylic acid + 2 Cl-"},
+                {"step": 4, "reaction": "Central assimilation & mineralization", "enzyme": "Glyoxylate transaminase / Phosphatases", "substrate": "Glyoxylic acid & DMP", "product": "Glycine, Formate, CO2, and Inorganic Phosphate (Pi)"}
             ]
         }
     ]
@@ -237,6 +267,41 @@ def get_all_pathways():
         metabs = p.get("toxic_metabolites", [])
         primary_product = metabs[0] if metabs else "Primary hydrolyzed / oxidized metabolite"
 
+        smiles = p.get("canonical_smiles", "")
+        topo = MolecularStructureParser.analyze_smiles_topology(smiles)
+        is_aromatic = topo.get("has_aromatic_rings", False)
+
+        if is_aromatic:
+            step_3 = {
+                "step": 3,
+                "reaction": "Ring fission & aliphatic conversion",
+                "enzyme": "Ring-cleaving dioxygenase / hydrolase (EC 1.13.11.- / EC 3.5.-)",
+                "substrate": "Hydroxylated core intermediate",
+                "product": "Aliphatic dicarboxylic acids & polar organic fragments"
+            }
+            step_4 = {
+                "step": 4,
+                "reaction": "Krebs cycle assimilation & mineralization",
+                "enzyme": "Beta-ketoadipate pathway multi-enzyme complex",
+                "substrate": "Aliphatic dicarboxylic acids",
+                "product": "Succinate + Acetate + CO2 + H2O (Full Mineralization)"
+            }
+        else:
+            step_3 = {
+                "step": 3,
+                "reaction": "Aliphatic chain dehalogenation & functionalization",
+                "enzyme": "Dehalogenase / Hydrolytic enzymes (EC 3.8.1.- / EC 3.1.-)",
+                "substrate": primary_product,
+                "product": "Polar linear aliphatic carboxylic acids"
+            }
+            step_4 = {
+                "step": 4,
+                "reaction": "Central metabolism assimilation & mineralization",
+                "enzyme": "Central carbon & phosphate metabolism enzymes",
+                "substrate": "Polar linear aliphatic carboxylic acids",
+                "product": "Pyruvate + Formate + CO2 + Inorganic ions"
+            }
+
         steps = [
             {
                 "step": 1,
@@ -252,20 +317,8 @@ def get_all_pathways():
                 "substrate": primary_product,
                 "product": "Hydroxylated / dealkylated core intermediate"
             },
-            {
-                "step": 3,
-                "reaction": "Ring fission & aliphatic conversion",
-                "enzyme": "Ring-cleaving dioxygenase / hydrolase (EC 1.13.11.- / EC 3.5.-)",
-                "substrate": "Hydroxylated core intermediate",
-                "product": "Aliphatic dicarboxylic acids & polar organic fragments"
-            },
-            {
-                "step": 4,
-                "reaction": "Krebs cycle assimilation & mineralization",
-                "enzyme": "Beta-ketoadipate pathway multi-enzyme complex",
-                "substrate": "Aliphatic dicarboxylic acids",
-                "product": "Succinate + Acetate + CO2 + H2O (Full Mineralization)"
-            }
+            step_3,
+            step_4
         ]
 
         all_pathways.append({

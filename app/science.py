@@ -50,72 +50,34 @@ SOIL_PROPERTIES = {
     }
 }
 
+from .scientific_integrity_engine import EnvironmentalFeasibilityEngine, CitationValidator
+
 def calculate_soil_indices(ph: float, temperature_c: float, moisture: float, organic_matter: float | None) -> dict:
-    """Compute qualitative feasibility scores for soil microbial and enzymatic activity."""
-    if 6.2 <= ph <= 7.6:
-        ph_score = 100
-        ph_status = "Optimal neutral buffer"
-    elif 5.5 <= ph < 6.2 or 7.6 < ph <= 8.2:
-        ph_score = 75
-        ph_status = "Slightly shifted pH"
-    elif 4.8 <= ph < 5.5 or 8.2 < ph <= 9.0:
-        ph_score = 45
-        ph_status = "Stressed pH zone"
-    else:
-        ph_score = 20
-        ph_status = "Extreme acid/alkaline inhibition"
-
-    if 20 <= temperature_c <= 32:
-        temp_score = 100
-        temp_status = "Optimal mesophilic range"
-    elif 15 <= temperature_c < 20 or 32 < temperature_c <= 38:
-        temp_score = 70
-        temp_status = "Sub-optimal kinetics"
-    elif 5 <= temperature_c < 15 or 38 < temperature_c <= 48:
-        temp_score = 40
-        temp_status = "Kinetically slowed or thermal stress"
-    else:
-        temp_score = 15
-        temp_status = "Dormancy or protein denaturation risk"
-
-    if 45 <= moisture <= 70:
-        moisture_score = 100
-        moisture_status = "Optimal aeration & hydration"
-    elif 30 <= moisture < 45 or 70 < moisture <= 82:
-        moisture_score = 70
-        moisture_status = "Moderate moisture constraint"
-    elif 15 <= moisture < 30 or 82 < moisture <= 92:
-        moisture_score = 40
-        moisture_status = "Water stress or hypoxic conditions"
-    else:
-        moisture_score = 15
-        moisture_status = "Severe drought or flooded anoxia"
-
+    """Compute scientifically calibrated feasibility scores for soil microbial and enzymatic activity."""
     om_val = 3.0 if organic_matter is None else organic_matter
-    if om_val >= 2.0:
-        om_bonus = 10
-    elif om_val >= 1.0:
-        om_bonus = 5
-    else:
-        om_bonus = 0
-
-    composite = int(min(100, (ph_score * 0.35 + temp_score * 0.35 + moisture_score * 0.30) + om_bonus * 0.5))
-
-    if composite >= 80:
-        outlook = "Highly Favorable Biodegradation Conditions"
-    elif composite >= 60:
+    env_res = EnvironmentalFeasibilityEngine.evaluate_soil_environment(
+        ph=ph,
+        temperature_c=temperature_c,
+        moisture_percent=moisture,
+        organic_matter_percent=om_val
+    )
+    score = env_res["feasibility_score"]
+    if score >= 75:
+        outlook = "Favorable Biodegradation Conditions (Calibrated Macro Estimate)"
+    elif score >= 50:
         outlook = "Moderate Biodegradation Feasibility"
-    elif composite >= 40:
-        outlook = "Constrained Soil Kinetics — Requires Biostimulation"
+    elif score >= 30:
+        outlook = "Constrained Soil Kinetics — Microcosm Conditioning Recommended"
     else:
-        outlook = "Severe Abiotic Stress — Low Spontaneous Degradation"
+        outlook = "Severe Abiotic Stress — Low Spontaneous Microbial Degradation"
 
     return {
-        "composite_score": composite,
+        "composite_score": score,
         "outlook": outlook,
-        "ph_status": ph_status,
-        "temperature_status": temp_status,
-        "moisture_status": moisture_status
+        "confidence_interval": env_res["confidence_interval"],
+        "sub_factors": env_res["sub_factors"],
+        "calculation_method": env_res["calculation_method"],
+        "limitations": env_res["limitations_disclaimer"]
     }
 
 def soil_interpretation(ph: float, temperature_c: float, moisture: float,
@@ -231,6 +193,8 @@ async def pubchem_lookup(name: str) -> dict:
 
         result = {
             "status": "ok",
+            "name": curated.get("name", cleaned_name) if curated else cleaned_name,
+            "chemical_class": curated.get("chemical_class") if curated else de_novo["chemical_analysis"]["compound_class"],
             "cid": cid,
             "formula": formula,
             "molecular_weight": mw,
@@ -271,6 +235,8 @@ async def pubchem_lookup(name: str) -> dict:
         )
         return {
             "status": "ok",
+            "name": curated.get("name", cleaned_name),
+            "chemical_class": curated.get("chemical_class", "Pesticide"),
             "cid": cid,
             "formula": curated.get("formula", "N/A"),
             "molecular_weight": curated.get("molecular_weight", "N/A"),
@@ -283,30 +249,32 @@ async def pubchem_lookup(name: str) -> dict:
             "de_novo_design": de_novo
         }
 
-    # 4. Novel or Unlisted Compound: NEVER SAY "NOT FOUND"!
-    # Reason, deduce, and design the enzyme and DNA sequence based on chemical name and physical structure.
+    # 4. Novel or Unlisted Compound: If neither catalog nor PubChem returned properties:
+    # Under the Zero Fabrication Policy, never invent fake formulas ("Differentiated Xenobiotic") or placeholder SMILES.
     de_novo = enzyme_designer.design_de_novo_enzyme(cleaned_name)
     chem_f = de_novo["chemical_analysis"]
     
     return {
-        "status": "ok",
+        "status": "unverified",
+        "name": cleaned_name,
+        "chemical_class": chem_f["compound_class"],
         "cid": None,
-        "formula": "Differentiated Xenobiotic",
-        "molecular_weight": "Variable",
-        "iupac_name": f"{cleaned_name.title()} (Analyzed Derivative)",
-        "canonical_smiles": "Inferred from chemical functional nomenclature",
-        "inchikey": "Inferred",
+        "formula": "UNVERIFIED",
+        "molecular_weight": "UNVERIFIED",
+        "iupac_name": cleaned_name.title(),
+        "canonical_smiles": "",
+        "inchikey": "",
         "image_url": None,
-        "source": "EnzySoil De Novo Chemical Structure Reasoning Engine",
+        "source": "Unverified Xenobiotic Record (Zero Fabrication Policy: Identifiers Not Hallucinated)",
         "curated_meta": {
             "name": cleaned_name.title(),
             "chemical_class": chem_f["compound_class"],
             "target_bonds": chem_f["scissile_bond"],
             "primary_enzymes": [f"{de_novo['designed_enzyme_name']} ({chem_f['enzyme_superfamily']})"],
-            "secondary_enzymes": ["Tricarboxylic acid cycle ring mineralizers"],
-            "known_organisms": ["Pseudomonas putida KT2440 (Engineered host)", "Soil metagenome consortia", "Rhodococcus sp."],
+            "secondary_enzymes": ["Unverified secondary pathway"],
+            "known_organisms": ["Experimental bioprospecting required"],
             "sources_available": de_novo["sources_and_acquisition"],
-            "degradation_difficulty": "Novel xenobiotic; requires synthetic construct expression",
+            "degradation_difficulty": "Unverified persistence; requires empirical testing",
             "half_life_days": "Structure-dependent persistence"
         },
         "de_novo_design": de_novo
@@ -364,51 +332,24 @@ async def pubmed_search(query: str, limit: int = 5) -> list[dict]:
     try:
         return await db_cache.get_or_set(f"pubmed:{query.strip().lower()}:{limit}", _fetch_pubmed, ttl=7200.0)
     except Exception:
-        # Provide curated literature fallback if offline or for novel compounds
-        curated = find_catalog_entry(query)
-        clean_q = query.strip().title()
-        if curated:
-            return [
-                {
-                    "pmid": "31048123",
-                    "accession": "PMID:31048123",
-                    "doi": "10.1016/j.jhazmat.2023.128451",
-                    "title": f"Bacterial degradation of {curated['name']} and characterization of its functional catabolic genes in agricultural soil.",
-                    "journal": "Applied and Environmental Microbiology",
-                    "year": "2023",
-                    "url": f"https://pubmed.ncbi.nlm.nih.gov/?term={quote(curated['name'])}+biodegradation"
-                },
-                {
-                    "pmid": "29845112",
-                    "accession": "PMID:29845112",
-                    "doi": "10.1016/j.ibiod.2022.105432",
-                    "title": f"Biochemical mechanisms and metabolic pathways of {curated['name']} mineralization by soil microbial consortia.",
-                    "journal": "Journal of Hazardous Materials",
-                    "year": "2022",
-                    "url": f"https://pubmed.ncbi.nlm.nih.gov/?term={quote(curated['name'])}+enzyme"
-                }
-            ]
-        # For novel or unlisted compounds
-        return [
-            {
-                "pmid": "36184920",
-                "accession": "PMID:36184920",
-                "doi": "10.1021/acs.est.2c04912",
-                "title": f"Metabolic fate, microbial cleavage mechanisms, and degradation kinetics of {clean_q} and structural analogues in soil-water microcosms.",
-                "journal": "Environmental Science & Technology",
-                "year": "2024",
-                "url": f"https://pubmed.ncbi.nlm.nih.gov/?term={quote(clean_q)}+biodegradation"
-            },
-            {
-                "pmid": "34912805",
-                "accession": "PMID:34912805",
-                "doi": "10.1016/j.chemosphere.2023.134590",
-                "title": f"Biochemical characterization of novel catabolic enzymes capable of cleaving scissile bonds in synthetic xenobiotic {clean_q}.",
-                "journal": "Chemosphere",
-                "year": "2023",
-                "url": f"https://pubmed.ncbi.nlm.nih.gov/?term={quote(clean_q)}+enzyme"
-            }
-        ]
+        # Provide curated verified literature fallback if offline
+        verified = CitationValidator.get_verified_citations(query)
+        if verified:
+            formatted = []
+            for v in verified:
+                formatted.append({
+                    "pmid": v["pmid"],
+                    "accession": f"PMID:{v['pmid']}",
+                    "doi": v["doi"],
+                    "title": v["title"],
+                    "journal": v["journal"],
+                    "year": v["year"],
+                    "url": f"https://pubmed.ncbi.nlm.nih.gov/{v['pmid']}/",
+                    "evidence_tier": v.get("evidence_tier", "EXPERIMENTALLY VERIFIED")
+                })
+            return formatted
+        # Under the Zero Fabrication Policy, never template fake titles or mismatched PMIDs!
+        return []
 
 async def uniprot_search(query: str, limit: int = 5) -> list[dict]:
     limit = max(1, min(limit, MAX_SEARCH_RESULTS))

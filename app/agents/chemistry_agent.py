@@ -59,7 +59,9 @@ class PesticideChemistryAgent(BaseResearchAgent):
             evidence_citations=[
                 f"IUPAC: {iupac or pesticide}",
                 f"SMILES: {smiles or 'Extracted via PubChem/ChemSpider'}",
-                "E-Biol Chem Degradation Atlas"
+                "PubChem Compound Database",
+                "PPDB (Pesticide Properties DataBase)",
+                "IUPAC Compendium of Chemical Terminology"
             ],
             uncertainties=[
                 "Steric hindrance from bulky ortho-substituents may reduce transition state stabilization.",

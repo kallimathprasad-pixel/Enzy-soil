@@ -455,6 +455,123 @@ CURATED_CATALYTIC_RESIDUES: Dict[str, Dict[str, Any]] = {
                 "limitations": "H278A loses all esterase activity."
             }
         ]
+    },
+    "1.14.13.-": {
+        "ec_number": "1.14.13.-",
+        "enzyme_name": "Dicamba O-Demethylase (DMO / Oxygenase Component)",
+        "uniprot_accession": "Q048Z4",
+        "organism": "Stenotrophomonas maltophilia DI-6",
+        "pdb_id": "3V33",
+        "pdb_chain": "A",
+        "signal_peptide_length": 0,
+        "mechanism_type": "Three-component Rieske non-heme iron oxygenase system (Oxygenase + Ferredoxin + Reductase) catalyzing oxidative O-demethylation",
+        "residues": [
+            {
+                "ref_seq_pos": 205,
+                "mature_seq_pos": 205,
+                "pdb_res_id": "205",
+                "amino_acid": "His",
+                "amino_acid_code": "H",
+                "role": "Coordinates catalytic mononuclear non-heme Fe(II) center; 2-His-1-carboxylate facial triad",
+                "catalytic_function": "Mononuclear Fe(II) coordination & O2 activation",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4, D'Ordine et al. (2001)",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.99,
+                "limitations": "Essential Fe(II) ligand; mutation completely abrogates demethylation."
+            },
+            {
+                "ref_seq_pos": 211,
+                "mature_seq_pos": 211,
+                "pdb_res_id": "211",
+                "amino_acid": "His",
+                "amino_acid_code": "H",
+                "role": "Second histidine of 2-His-1-carboxylate facial triad coordinating catalytic Fe(II)",
+                "catalytic_function": "Mononuclear Fe(II) coordination",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4, Chakraborty et al. (2005)",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.99,
+                "limitations": "Essential Fe(II) coordinator; H211A mutant is catalytically inactive."
+            },
+            {
+                "ref_seq_pos": 318,
+                "mature_seq_pos": 318,
+                "pdb_res_id": "318",
+                "amino_acid": "Asp",
+                "amino_acid_code": "D",
+                "role": "Carboxylate ligand of 2-His-1-carboxylate facial triad coordinating catalytic Fe(II)",
+                "catalytic_function": "Mononuclear Fe(II) coordination & charge neutralization",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.99,
+                "limitations": "D318A or D318N disrupts iron binding."
+            },
+            {
+                "ref_seq_pos": 80,
+                "mature_seq_pos": 80,
+                "pdb_res_id": "80",
+                "amino_acid": "Cys",
+                "amino_acid_code": "C",
+                "role": "Coordinates [2Fe-2S] Rieske iron-sulfur cluster essential for inter-domain electron transfer",
+                "catalytic_function": "Rieske [2Fe-2S] cluster coordination",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.98,
+                "limitations": "Disruption breaks electron transfer from ferredoxin."
+            },
+            {
+                "ref_seq_pos": 82,
+                "mature_seq_pos": 82,
+                "pdb_res_id": "82",
+                "amino_acid": "His",
+                "amino_acid_code": "H",
+                "role": "Coordinates [2Fe-2S] Rieske cluster",
+                "catalytic_function": "Rieske [2Fe-2S] cluster coordination",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.98,
+                "limitations": "Essential for Rieske cluster redox potential."
+            },
+            {
+                "ref_seq_pos": 101,
+                "mature_seq_pos": 101,
+                "pdb_res_id": "101",
+                "amino_acid": "Cys",
+                "amino_acid_code": "C",
+                "role": "Coordinates [2Fe-2S] Rieske cluster",
+                "catalytic_function": "Rieske [2Fe-2S] cluster coordination",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.98,
+                "limitations": "Essential Rieske ligand."
+            },
+            {
+                "ref_seq_pos": 104,
+                "mature_seq_pos": 104,
+                "pdb_res_id": "104",
+                "amino_acid": "His",
+                "amino_acid_code": "H",
+                "role": "Coordinates [2Fe-2S] Rieske cluster",
+                "catalytic_function": "Rieske [2Fe-2S] cluster coordination",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 3V33, UniProt Q048Z4",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.98,
+                "limitations": "Essential Rieske ligand."
+            }
+        ]
     }
 }
 

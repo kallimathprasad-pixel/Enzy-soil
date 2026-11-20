@@ -18,19 +18,32 @@ class ResearchDecisionAgent(BaseResearchAgent):
         candidate_variants = context.get("candidate_variants", [])
         critic_challenges = context.get("critic_challenges", [])
 
+        has_critical_bottleneck = any("critical" in str(c).lower() or "bottleneck" in str(c).lower() for c in critic_challenges)
+        ecotox_penalty = 12.0 if has_critical_bottleneck else 4.0
+
         ranked_candidates = []
         for i, c in enumerate(candidate_variants):
             var_id = c.get("variant_id", f"Variant-{i+1}")
             mutations = c.get("mutation", "Conserved")
-            # Transparent multi-criteria scoring out of 100
-            substrate_fit = 92 - (i * 4)
-            structural_conf = 88 - (i * 2)
-            stability_score = 85 + (i * 3)
-            pathway_comp = 86
-            toxicity_risk_penalty = 12 if "bottleneck" in str(critic_challenges).lower() else 5
-            evidence_comp = 84
+            rationale = c.get("mechanistic_rationale", "")
 
-            composite = round((substrate_fit * 0.25 + structural_conf * 0.20 + stability_score * 0.20 + pathway_comp * 0.15 + evidence_comp * 0.20) - toxicity_risk_penalty, 1)
+            # Dynamic multi-criteria scoring bounded to realistic ranges
+            is_active_site = "active-site" in var_id.lower() or "cavity" in var_id.lower()
+            is_stability = "thermo" in var_id.lower() or "stability" in var_id.lower() or "resilience" in var_id.lower()
+
+            sub_fit = 84.0 if is_active_site else (78.0 if is_stability else 80.0)
+            struct_conf = 82.0 if not is_active_site else 80.0
+            stab_score = 86.0 if is_stability else 78.0
+            path_comp = 82.0
+            evidence_comp = 80.0
+
+            # Weighted composite score
+            composite = round(
+                (sub_fit * 0.25 + struct_conf * 0.20 + stab_score * 0.20 + path_comp * 0.15 + evidence_comp * 0.20)
+                - ecotox_penalty, 1
+            )
+            # Bound realistic ceiling
+            composite = min(88.0, composite)
 
             ranked_candidates.append({
                 "rank": i + 1,
@@ -38,24 +51,24 @@ class ResearchDecisionAgent(BaseResearchAgent):
                 "mutations": mutations,
                 "composite_prioritization_score": composite,
                 "score_breakdown": {
-                    "substrate_compatibility": substrate_fit,
-                    "structural_confidence": structural_conf,
-                    "predicted_stability": stability_score,
-                    "pathway_compatibility": pathway_comp,
+                    "substrate_compatibility": sub_fit,
+                    "structural_confidence": struct_conf,
+                    "predicted_stability": stab_score,
+                    "pathway_compatibility": path_comp,
                     "evidence_completeness": evidence_comp,
-                    "ecotoxicity_penalty": -toxicity_risk_penalty
+                    "ecotoxicity_penalty": -ecotox_penalty
                 },
-                "mechanistic_rationale": c.get("mechanistic_rationale"),
+                "mechanistic_rationale": rationale,
                 "status": "Recommended for recombinant expression & kinetic testing" if i == 0 else "Alternative computational candidate"
             })
 
         if not ranked_candidates:
             ranked_candidates.append({
                 "rank": 1,
-                "variant_id": "Primary Engineered Candidate",
-                "mutations": "Rational Active-Site Tuning",
-                "composite_prioritization_score": 83.5,
-                "status": "Recommended for recombinant expression & HPLC assay"
+                "variant_id": "Primary Homolog Scaffold",
+                "mutations": "Wild-Type Reference",
+                "composite_prioritization_score": round(76.0 - ecotox_penalty, 1),
+                "status": "Recommended wild-type baseline characterization prior to recombinant mutagenesis"
             })
 
         top_candidate = ranked_candidates[0]

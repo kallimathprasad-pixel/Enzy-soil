@@ -28,10 +28,14 @@ class CatalyticResidueAgent(BaseResearchAgent):
             first_c = candidates[0]
             if isinstance(first_c, dict) and first_c.get("ec_number"):
                 ec_number = first_c["ec_number"]
+        elif "dicamba" in pesticide.lower() or "benzoic" in pesticide.lower():
+            ec_number = "1.14.13.-"
         elif "atrazine" in pesticide.lower() or "triazine" in pesticide.lower():
             ec_number = "3.8.1.8"
         elif "2,4-d" in pesticide.lower():
             ec_number = "1.14.11.-"
+        elif "dichlorvos" in pesticide.lower() or "ddvp" in pesticide.lower():
+            ec_number = "3.1.8.1"
         elif "cypermethrin" in pesticide.lower() or "pyrethroid" in pesticide.lower():
             ec_number = "3.1.1.-"
         elif "lindane" in pesticide.lower() or "hexachlorocyclohexane" in pesticide.lower():
