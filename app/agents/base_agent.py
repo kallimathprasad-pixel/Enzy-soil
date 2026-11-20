@@ -1,0 +1,49 @@
+"""
+EnzySoil AI — Base Autonomous Scientific Agent
+Defines the interface, evidence citation, and confidence evaluation standards for all 9 specialized research agents.
+"""
+
+from __future__ import annotations
+from abc import ABC, abstractmethod
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timezone
+
+class BaseResearchAgent(ABC):
+    """Abstract base class for all specialized biotechnology research agents."""
+
+    agent_id: str = "base_agent"
+    agent_name: str = "Base Scientific Agent"
+    role_description: str = "Base scientific agent"
+
+    def __init__(self):
+        pass
+
+    @abstractmethod
+    async def evaluate(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Executes the specialized scientific analysis on the shared evidence context."""
+        pass
+
+    def create_output(
+        self,
+        summary: str,
+        findings: List[Dict[str, Any]],
+        confidence: float,
+        evidence_citations: List[str],
+        uncertainties: List[str],
+        next_recommended_actions: List[str],
+        raw_data: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """Constructs an auditable, structured scientific agent output."""
+        return {
+            "agent_id": self.agent_id,
+            "agent_name": self.agent_name,
+            "role": self.role_description,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "summary": summary,
+            "findings": findings,
+            "raw_data": raw_data or {},
+            "confidence_score": max(0.0, min(1.0, confidence)),
+            "evidence_citations": evidence_citations,
+            "uncertainties": uncertainties,
+            "next_recommended_actions": next_recommended_actions
+        }

@@ -1,0 +1,32 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter_name": "eslm-biocatalysis-lora-v1",
+  "peft_type": "LORA",
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "bias": "none",
+  "task_type": "CAUSAL_LM",
+  "max_seq_length": 2048,
+  "batch_size": 1,
+  "gradient_accumulation_steps": 8,
+  "effective_batch_size": 8,
+  "learning_rate": 0.0002,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.05,
+  "lr_scheduler_type": "cosine",
+  "num_train_epochs": 3,
+  "mixed_precision": "bfloat16",
+  "quantization": "8bit / fp16",
+  "hardware_target": "Apple Silicon M3 (Metal unified memory)",
+  "estimated_peak_memory_gb": 2.8
+}
