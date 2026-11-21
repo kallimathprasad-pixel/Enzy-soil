@@ -24,6 +24,7 @@ from .engine_api import router as engine_router
 from .intelligence_api import router as intelligence_router
 from .eslm.api import router as eslm_router
 from .scientific_integrity_engine import MolecularStructureParser
+from .universal.universal_pipeline import run_universal_research
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -385,6 +386,12 @@ async def research(payload: ResearchRequest):
 
         curated_meta = pubchem.get("curated_meta") or {}
 
+        u_res = None
+        try:
+            u_res = run_universal_research(c_name, request_data)
+        except Exception as exc:
+            warnings.append(f"Universal pipeline note for {c_name}: {exc}")
+
         return {
             "name": c_name,
             "compound": pubchem,
@@ -393,7 +400,8 @@ async def research(payload: ResearchRequest):
             "ddbj_records": ddbj_records,
             "data_quality": {"literature": paper_qc, "protein_records": protein_qc},
             "de_novo_design": de_novo,
-            "curated_meta": curated_meta
+            "curated_meta": curated_meta,
+            "universal_research": u_res
         }
 
     pesticide_results = await asyncio.gather(*(process_single(p) for p in pesticide_list))
@@ -424,6 +432,8 @@ async def research(payload: ResearchRequest):
     hypotheses = agent.build_hypotheses(request_data, soil, primary_compound, all_papers, all_proteins)
     ai = await agent.optional_ai_synthesis(request_data, soil, primary_compound, all_papers, all_proteins)
 
+    primary_univ = pesticide_results[0].get("universal_research") if pesticide_results else None
+
     result = {
         "is_cocktail": is_cocktail,
         "pesticide_list": pesticide_list,
@@ -438,6 +448,8 @@ async def research(payload: ResearchRequest):
         "hypotheses": hypotheses,
         "ai_synthesis": ai,
         "warnings": warnings,
+        "universal_research": primary_univ,
+        "evidence_gate_audit": primary_univ.get("evidence_gate_audit") if primary_univ else None,
         "scientific_notice": (
             "Predictions, computational similarity, de novo designs, and database records are NOT experimental proof. "
             "Bioremediation claims require direct quantification of parent compound loss, transformation metabolites, "
