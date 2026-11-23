@@ -342,6 +342,24 @@ REACTION_RULES: Dict[str, Dict[str, Any]] = {
         "confidence_base": 0.85,
         "uncertainty": "Methoxy-acrylate isomerization (E→Z) can precede or follow ester cleavage",
     },
+
+    # 15. Chloroacetanilide glutathione conjugation / dehalogenation
+    "CHLOROACETANILIDE_CONJUGATION": {
+        "smarts": ["ClCC(=O)N", "ClCC(=O)N(C)c1ccccc1", "CCC1=C(C(=CC=C1)C)N(COCC)C(=O)CCl"],
+        "keywords": ["chloroacetanilide", "acetochlor", "alachlor", "metolachlor", "butachlor",
+                     "propachlor", "glutathione s-transferase", "gst", "acetanilide"],
+        "functional_group_trigger": "Alpha-chloroacetamide",
+        "reaction_type": "Substitution / Conjugation",
+        "transformation_family": "Glutathione S-transferase conjugation / C-Cl displacement",
+        "enzyme_family": "Glutathione S-transferase (GST) / Dehalogenase",
+        "ec_number": "2.5.1.18",
+        "cofactors": ["Glutathione (GSH)"],
+        "bond_broken": "C-Cl alpha-chloroacetamide covalent bond",
+        "bond_formed": "C-S glutathione thioether bond (Acetochlor-GSH) + Chloride ion",
+        "product_smarts": None,
+        "confidence_base": 0.94,
+        "uncertainty": "Secondary peptidase/oxidase catabolism forms ESA and OA metabolites",
+    },
 }
 
 
@@ -398,7 +416,7 @@ def _attempt_atom_mapping(substrate_smiles: str, bond_broken: str) -> Optional[s
 
 def predict_reactions(
     chemical_identity: "ChemicalIdentity",
-    classification: "List",  # List[PesticideClassification]
+    classification: Optional[Any] = None,
 ) -> List[ReactionPrediction]:
     """
     Predict microbial degradation reactions for a compound.
@@ -416,7 +434,7 @@ def predict_reactions(
     ----------
     chemical_identity : ChemicalIdentity
         Resolved identity from chemical_identity_resolver.resolve_identity().
-    classification : List[PesticideClassification]
+    classification : List[PesticideClassification], optional
         Classifications from pesticide_classifier.classify_compound().
 
     Returns
@@ -424,16 +442,35 @@ def predict_reactions(
     List[ReactionPrediction]
         Ordered list of predictions (highest confidence first).
     """
-    smiles = chemical_identity.smiles or ""
-    compound_name = chemical_identity.compound_name or ""
-    fgs = chemical_identity.functional_groups or []
-    rbs = chemical_identity.reactive_bonds or []
+    smiles = getattr(chemical_identity, "smiles", "") or ""
+    compound_name = getattr(chemical_identity, "compound_name", "") or ""
+    fgs = getattr(chemical_identity, "functional_groups", []) or []
+    rbs = getattr(chemical_identity, "reactive_bonds", []) or []
+
+    if classification is None:
+        from .pesticide_classifier import classify_compound
+        classification = classify_compound(
+            smiles,
+            compound_name,
+            getattr(chemical_identity, "formula", "") or ""
+        )
+    elif not isinstance(classification, (list, tuple)):
+        classification = [classification]
 
     # Build class label text for keyword matching
-    class_labels = " ".join(
-        " ".join(c.chemical_classes) + " " + " ".join(c.functional_groups)
-        for c in classification
-    )
+    class_tokens = []
+    for c in classification:
+        if hasattr(c, "chemical_classes"):
+            class_tokens.extend(c.chemical_classes)
+        if hasattr(c, "functional_groups"):
+            class_tokens.extend(c.functional_groups)
+        if hasattr(c, "primary_class"):
+            class_tokens.append(c.primary_class)
+        if hasattr(c, "subclass"):
+            class_tokens.append(c.subclass)
+        if isinstance(c, str):
+            class_tokens.append(c)
+    class_labels = " ".join(class_tokens)
     search_text = f"{compound_name} {class_labels} {' '.join(fgs)} {' '.join(rbs)}"
 
     predictions: List[ReactionPrediction] = []

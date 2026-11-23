@@ -238,27 +238,42 @@ def _normalise_protein(seq: str) -> str:
 # ---------------------------------------------------------------------------
 
 def validate_sequence(
-    protein_seq: str,
-    dna_seq: str,
+    protein_seq: Optional[str] = None,
+    dna_seq: Optional[str] = None,
     host: str = "Escherichia coli",
+    dna: Optional[str] = None,
 ) -> SequenceValidationResult:
     """
     Validate a protein and DNA construct pair.
 
     Parameters
     ----------
-    protein_seq : str
+    protein_seq : str, optional
         Amino acid sequence (single-letter code, with or without trailing stop '*').
-    dna_seq : str
+    dna_seq : str, optional
         DNA coding sequence (may include the stop codon triplet).
     host : str
         Expression host for codon usage analysis. Must be a key in CODON_TABLES.
+    dna : str, optional
+        Alternative parameter name for dna_seq.
 
     Returns
     -------
     SequenceValidationResult
         Full validation report with errors and warnings.
     """
+    if dna_seq is None and dna is not None:
+        dna_seq = dna
+    if dna_seq is None:
+        dna_seq = ""
+
+    # If protein sequence is not provided, translate from DNA
+    if protein_seq is None and dna_seq:
+        prot_trans, _ = _translate(dna_seq)
+        protein_seq = prot_trans
+    elif protein_seq is None:
+        protein_seq = ""
+
     errors: List[str] = []
     warnings: List[str] = []
 
@@ -371,3 +386,15 @@ def validate_sequence(
         validation_errors=errors,
         validation_warnings=warnings,
     )
+
+
+def validate_dna_sequence(
+    dna: str = "",
+    host: str = "Escherichia coli",
+    protein_seq: Optional[str] = None,
+    dna_seq: Optional[str] = None,
+) -> SequenceValidationResult:
+    """Validate a DNA sequence construct, translating protein automatically if not provided."""
+    target_dna = dna or dna_seq or ""
+    return validate_sequence(protein_seq=protein_seq, dna_seq=target_dna, host=host)
+

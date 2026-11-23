@@ -392,3 +392,7 @@ def assess_environment(
 
 
 import re  # noqa: E402  (re-import at module level for the __post_init__ usage)
+
+# Alias for backward compatibility
+assess_environmental_fate = assess_environment
+

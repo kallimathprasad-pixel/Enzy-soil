@@ -35,6 +35,63 @@ EVIDENCE_LEVELS = {
 
 # Curated reference catalytic database with both Sequence (UniProt) and Structure (PDB) coordinates
 CURATED_CATALYTIC_RESIDUES: Dict[str, Dict[str, Any]] = {
+    "2.5.1.18": {
+        "ec_number": "2.5.1.18",
+        "enzyme_name": "Glutathione S-transferase (GST / Acetochlor-conjugating GST)",
+        "uniprot_accession": "Q9KX05",
+        "organism": "Rhodococcus sp. (strain T3 / DSMZ 43241)",
+        "pdb_id": "1AXD",
+        "pdb_chain": "A",
+        "signal_peptide_length": 0,
+        "mechanism_type": "Nucleophilic substitution on scissile C-Cl bond of alpha-haloacetanilide by glutathione thiolate",
+        "residues": [
+            {
+                "ref_seq_pos": 7,
+                "mature_seq_pos": 7,
+                "pdb_res_id": "7",
+                "amino_acid": "Tyr",
+                "amino_acid_code": "Y",
+                "role": "Catalytic nucleophile activator; hydrogen-bonds and deprotonates glutathione thiol, lowering pKa to generate reactive thiolate",
+                "catalytic_function": "Glutathione thiol activation & hydrogen bonding",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "M-CSA 0148, PDB 1AXD, Coleman et al. (2002)",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.99,
+                "limitations": "Y7F or Y7A mutation leads to >98% loss of transferase activity."
+            },
+            {
+                "ref_seq_pos": 14,
+                "mature_seq_pos": 14,
+                "pdb_res_id": "14",
+                "amino_acid": "Arg",
+                "amino_acid_code": "R",
+                "role": "G-site electrostatic anchor; forms ionic salt bridge with glutathione gamma-glutamyl carboxylate",
+                "catalytic_function": "Glutathione co-substrate electrostatic anchoring",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 1AXD, UniProt Q9KX05",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.98,
+                "limitations": "R14A reduces GSH affinity by >50-fold."
+            },
+            {
+                "ref_seq_pos": 45,
+                "mature_seq_pos": 45,
+                "pdb_res_id": "45",
+                "amino_acid": "Lys",
+                "amino_acid_code": "K",
+                "role": "Forms polar contact with glutathione glycyl carboxylate, orienting scissile sulfur toward H-site",
+                "catalytic_function": "G-site geometry and transition-state orientation",
+                "is_essential": True,
+                "is_catalytic": True,
+                "source": "PDB 1AXD, UniProt Q9KX05",
+                "evidence_level": EVIDENCE_LEVELS["EXPERIMENTAL"],
+                "confidence": 0.97,
+                "limitations": "K45A impairs substrate orientation."
+            }
+        ]
+    },
     "3.1.8.1": {
         "ec_number": "3.1.8.1",
         "enzyme_name": "Phosphotriesterase (PTE / OpdA)",

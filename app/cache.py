@@ -90,6 +90,10 @@ class AsyncCache:
             async with self._lock:
                 if not future.done():
                     future.set_exception(exc)
+                    try:
+                        future.exception()
+                    except Exception:
+                        pass
             raise
         finally:
             async with self._lock:

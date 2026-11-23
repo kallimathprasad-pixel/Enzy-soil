@@ -300,6 +300,104 @@ def _validate_metabolite_claims(run_data: Dict[str, Any]) -> List[ClaimValidatio
     return claims
 
 
+def _validate_active_site_and_contradiction_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
+    """Check active site architecture and de novo design for cross-specialist contradictions and fabricated distances."""
+    claims: List[ClaimValidation] = []
+
+    compound_name = str(
+        run_data.get("compound_name")
+        or run_data.get("pesticide")
+        or (run_data.get("compound") or {}).get("name")
+        or ""
+    ).lower()
+
+    asa = run_data.get("active_site_architecture") or run_data.get("active_site")
+    if not asa:
+        dn = run_data.get("de_novo_design") or {}
+        if isinstance(dn, dict):
+            asa = dn.get("active_site_architecture") or dn.get("active_site")
+        pr = run_data.get("pesticide_results")
+        if isinstance(pr, list) and len(pr) > 0 and isinstance(pr[0], dict):
+            dn0 = pr[0].get("de_novo_design") or {}
+            if isinstance(dn0, dict) and not asa:
+                asa = dn0.get("active_site_architecture") or dn0.get("active_site")
+
+    if not isinstance(asa, dict):
+        return claims
+
+    cat_center = str(asa.get("catalytic_center") or "")
+    docking_stat = str(asa.get("docking_status") or "")
+    subsites = asa.get("subsites") or []
+
+    # 1. Contradiction: Chloroacetanilide with Ser-His-Asp catalytic triad
+    if any(k in compound_name for k in ["acetochlor", "alachlor", "metolachlor", "butachlor", "chloroacetanilide"]):
+        if "catalytic triad: ser" in cat_center.lower() or "ser165" in cat_center.lower() or "ser154" in cat_center.lower():
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Active site catalytic center for {compound_name}: {cat_center}",
+                claim_type="enzyme_assignment",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Active site contradiction",
+            )
+            _block(c, "Contradiction: Chloroacetanilide assigned serine catalytic triad; authentic cleavage is glutathione transfer or dehalogenation")
+            claims.append(c)
+
+    # 2. Contradiction: Pyridine carboxylic acid (Aminopyralid) with Ser-His-Asp catalytic triad
+    if any(k in compound_name for k in ["aminopyralid", "clopyralid", "picloram"]):
+        if "catalytic triad: ser" in cat_center.lower() or "ser165" in cat_center.lower() or "ser154" in cat_center.lower():
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Active site catalytic center for {compound_name}: {cat_center}",
+                claim_type="enzyme_assignment",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Active site contradiction",
+            )
+            _block(c, "Contradiction: Pyridine carboxylic acid assigned serine catalytic triad; compound lacks scissile ester")
+            claims.append(c)
+
+    # 3. Contradiction: Dithiocarbamate (Mancozeb) with Ser-His-Asp catalytic triad
+    if any(k in compound_name for k in ["mancozeb", "maneb", "zineb", "dithiocarbamate"]):
+        if "catalytic triad: ser" in cat_center.lower() or "ser165" in cat_center.lower() or "ser154" in cat_center.lower():
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Active site catalytic center for {compound_name}: {cat_center}",
+                claim_type="enzyme_assignment",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Active site contradiction",
+            )
+            _block(c, "Contradiction: Polymeric dithiocarbamate coordination complex assigned serine catalytic triad")
+            claims.append(c)
+
+    # 4. Contradiction: Dicamba with TfdA or alpha-ketoglutarate-dependent facial triad
+    if "dicamba" in compound_name:
+        if "tfda" in cat_center.lower() or ("alpha-ketoglutarate" in cat_center.lower() and "dmo" not in cat_center.lower()):
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Active site catalytic center for {compound_name}: {cat_center}",
+                claim_type="enzyme_assignment",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Active site contradiction",
+            )
+            _block(c, "Contradiction: Dicamba is a methoxybenzoate; TfdA alpha-ketoglutarate-dependent cleavage is chemically incompatible with methyl ether (requires DMO)")
+            claims.append(c)
+
+    # 5. Fabricated subsite distances when docking was NOT performed
+    if "not computed" in docking_stat.lower() or "not performed" in docking_stat.lower() or not docking_stat:
+        has_distance = any(isinstance(s, dict) and s.get("distance") is not None and "Å" in str(s.get("distance")) for s in subsites)
+        if has_distance:
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text="Subsite distance coordinates without docking or experimental PDB",
+                claim_type="docking_score",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Fabricated active-site distances",
+            )
+            _block(c, "Fabrication: Subsite distances claimed without experimental 3D coordinates or docking simulation")
+            claims.append(c)
+
+    return claims
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -334,6 +432,7 @@ def validate_report(run_data: Dict[str, Any]) -> ReportValidationResult:
     all_claims.extend(_validate_citation_claims(run_data))
     all_claims.extend(_validate_kinetic_claims(run_data))
     all_claims.extend(_validate_metabolite_claims(run_data))
+    all_claims.extend(_validate_active_site_and_contradiction_claims(run_data))
 
     blocked = [c for c in all_claims if c.is_blocked]
     risks = [c for c in all_claims if c.is_fabrication_risk and not c.is_blocked]

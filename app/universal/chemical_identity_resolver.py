@@ -52,6 +52,14 @@ class ChemicalIdentity:
     evidence_sources: List[str] = field(default_factory=list)
     resolution_method: str = "NOT_RESOLVED"
 
+    @property
+    def molecular_formula(self) -> Optional[str]:
+        return self.formula
+
+    @molecular_formula.setter
+    def molecular_formula(self, val: Optional[str]) -> None:
+        self.formula = val
+
 
 # ---------------------------------------------------------------------------
 # SMARTS patterns for functional-group annotation
@@ -423,3 +431,8 @@ def resolve_identity(query: str) -> ChemicalIdentity:
         uncertainty_flags=uncertainty,
         resolution_method="FAILED",
     )
+
+
+# Alias for backward compatibility
+resolve_chemical_identity = resolve_identity
+

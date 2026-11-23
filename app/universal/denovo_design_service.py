@@ -326,3 +326,33 @@ def design_enzyme(
             "directed evolution is very low without experimental wet-lab selection.",
         ],
     )
+
+
+@dataclass
+class JustificationEvaluation:
+    design_justified: bool
+    justification_rationale: str
+    recommended_scaffold_fold: str = "TIM barrel / alpha-beta hydrolase"
+
+
+def evaluate_denovo_justification(compound_name: str, natural_enzymes_found: List[Any], degradation_difficulty: str = "Moderate") -> JustificationEvaluation:
+    has_high_evidence = False
+    for enz in natural_enzymes_found:
+        ev = ""
+        if isinstance(enz, dict):
+            ev = str(enz.get("evidence", ""))
+        else:
+            ev = str(getattr(enz, "evidence_category", ""))
+        if any(w in ev.upper() for w in ("VERIFIED", "RELATED")):
+            has_high_evidence = True
+            break
+    if has_high_evidence:
+        return JustificationEvaluation(
+            design_justified=False,
+            justification_rationale=f"Natural biocatalysts documented for {compound_name}. Directed evolution or rational engineering of wild-type is prioritized over de novo design."
+        )
+    return JustificationEvaluation(
+        design_justified=True,
+        justification_rationale=f"No high-evidence wild-type enzyme documented for {compound_name}. Computational de novo scaffold proposal justified."
+    )
+

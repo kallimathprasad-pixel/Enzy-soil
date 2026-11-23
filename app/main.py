@@ -392,6 +392,37 @@ async def research(payload: ResearchRequest):
         except Exception as exc:
             warnings.append(f"Universal pipeline note for {c_name}: {exc}")
 
+        orch_res = None
+        try:
+            from .scientific_reasoning_orchestrator import ScientificReasoningOrchestrator
+            orch = ScientificReasoningOrchestrator()
+            out = orch.run_cycle({"pesticide": c_name, **request_data})
+            orch_res = {
+                "cycle_id": out.cycle_id,
+                "is_approved": out.is_approved,
+                "evidence_tier": out.evidence_tier,
+                "integrity_score": out.integrity_score,
+                "reasoning_traces": [t.__dict__ for t in out.reasoning_traces],
+                "executive_summary": out.report.executive_summary,
+                "mandatory_disclaimers": out.report.mandatory_disclaimers
+            }
+        except Exception as exc:
+            warnings.append(f"Reasoning orchestrator note for {c_name}: {exc}")
+
+        multiagent_res = None
+        try:
+            from .staging_ai_engine.agents.reporting_and_orchestrator import StagingScientificOrchestrator
+            stg_orch = StagingScientificOrchestrator()
+            stg_out = stg_orch.execute_research_workflow(
+                compound_name=c_name,
+                smiles=pubchem.get("canonical_smiles", ""),
+                soil_ph=payload.ph,
+                soil_temp=payload.temperature_c
+            )
+            multiagent_res = stg_out.model_dump() if hasattr(stg_out, "model_dump") else stg_out.dict()
+        except Exception as exc:
+            warnings.append(f"Multi-agent reasoning engine note for {c_name}: {exc}")
+
         return {
             "name": c_name,
             "compound": pubchem,
@@ -401,7 +432,9 @@ async def research(payload: ResearchRequest):
             "data_quality": {"literature": paper_qc, "protein_records": protein_qc},
             "de_novo_design": de_novo,
             "curated_meta": curated_meta,
-            "universal_research": u_res
+            "universal_research": u_res,
+            "orchestrator_result": orch_res,
+            "multiagent_synthesis": multiagent_res
         }
 
     pesticide_results = await asyncio.gather(*(process_single(p) for p in pesticide_list))
@@ -450,6 +483,9 @@ async def research(payload: ResearchRequest):
         "warnings": warnings,
         "universal_research": primary_univ,
         "evidence_gate_audit": primary_univ.get("evidence_gate_audit") if primary_univ else None,
+        "orchestrator_result": primary_res.get("orchestrator_result") if primary_res else None,
+        "multiagent_synthesis": primary_res.get("multiagent_synthesis") if primary_res else None,
+        "challenger_audit": primary_res.get("multiagent_synthesis", {}).get("challenger_audit") if primary_res and primary_res.get("multiagent_synthesis") else None,
         "scientific_notice": (
             "Predictions, computational similarity, de novo designs, and database records are NOT experimental proof. "
             "Bioremediation claims require direct quantification of parent compound loss, transformation metabolites, "
@@ -914,5 +950,79 @@ def eaie_set_preference_endpoint(payload: dict):
     for k, v in payload.items():
         eaie_engine.set_user_preference(k, v)
     return {"status": "updated", "preferences": eaie_engine.get_user_preferences()}
+
+# ==============================================================================
+# Multi-Agent Scientific AI Engine Endpoints (v3.0)
+# ==============================================================================
+
+@app.post("/api/engine/multiagent/research")
+def multiagent_research_endpoint(payload: dict):
+    """
+    Executes the 10-Agent Multi-Agent Scientific Reasoning Workflow.
+    """
+    from .staging_ai_engine.agents.reporting_and_orchestrator import StagingScientificOrchestrator
+    orchestrator = StagingScientificOrchestrator()
+    compound_name = payload.get("compound_name") or payload.get("pesticide") or "Atrazine"
+    smiles = payload.get("smiles", "")
+    soil_ph = float(payload.get("ph", 7.0))
+    soil_temp = float(payload.get("temperature_c", 25.0))
+
+    res = orchestrator.execute_research_workflow(
+        compound_name=compound_name,
+        smiles=smiles,
+        soil_ph=soil_ph,
+        soil_temp=soil_temp
+    )
+    return res.model_dump() if hasattr(res, "model_dump") else res.dict()
+
+
+@app.post("/api/engine/challenger/verify")
+def challenger_verify_endpoint(payload: dict):
+    """
+    Direct adversarial challenger verification on arbitrary pesticide hypotheses.
+    """
+    from .staging_ai_engine.agents.independent_challenger_agent import IndependentChallengerAgent
+    challenger = IndependentChallengerAgent()
+    audit = challenger.run(payload)
+    return audit.model_dump() if hasattr(audit, "model_dump") else audit.dict()
+
+
+@app.post("/api/engine/citations/verify")
+def verify_citation_endpoint(payload: dict):
+    """
+    Validates DOI format, Crossref registry existence, and detects fabricated citations.
+    """
+    from .staging_ai_engine.verification.verifiers import StagingFalseInformationFilter
+    from .staging_ai_engine.schemas.evidence import LiteratureEvidenceRecord
+    doi = payload.get("doi", "")
+    title = payload.get("title", "")
+    check_online = payload.get("check_online", False)
+    rec = LiteratureEvidenceRecord(doi=doi, title=title)
+    is_valid, note = StagingFalseInformationFilter.verify_citation(rec, check_online=check_online)
+    return {
+        "doi": doi,
+        "is_valid": is_valid,
+        "verification_note": note,
+        "status": "APPROVED" if is_valid else "REJECTED"
+    }
+
+
+@app.get("/api/engine/status")
+def engine_status_endpoint():
+    """
+    Reports multi-provider AI model status, database persistence backend, and agent versions.
+    """
+    from .staging_ai_engine.provider import StagingAIProvider
+    from .staging_ai_engine.database.persistence_manager import StagingPersistenceManager
+    provider = StagingAIProvider()
+    pm = StagingPersistenceManager()
+    return {
+        "engine_version": "3.0.0-multiagent",
+        "agents_count": 10,
+        "ai_provider": provider.get_provider_metadata(),
+        "database_persistence": pm.get_database_status(),
+        "status": "operational"
+    }
+
 
 

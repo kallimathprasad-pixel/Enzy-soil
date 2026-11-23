@@ -18,12 +18,13 @@ from .evidence_gate import validate_report, EvidenceStatus
 logger = logging.getLogger(__name__)
 
 # Runs known to require special attention
-FLAGGED_RUN_IDS = {489, 497, 499, 501}
+FLAGGED_RUN_IDS = {489, 497, 499, 501, 508}
 FLAGGED_RUN_NAMES = {
     489: "Dicamba",
     497: "Aminopyralid",
     499: "Aminopyralid",
     501: "Mancozeb",
+    508: "Acetochlor",
 }
 
 # Audit table DDL

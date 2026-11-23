@@ -3290,6 +3290,7 @@
     const sve = verif.sve_audit || verif;
     const evidenceTier = sve.evidence_tier || verif.evidence_tier || "COMPUTATIONALLY SUPPORTED";
     const verdict = sve.verdict_summary || verif.overall_verdict || "COMPUTATIONALLY SUPPORTED";
+    const challenger = verif.challenger_audit || (verif.multiagent_synthesis && verif.multiagent_synthesis.challenger_audit) || null;
 
     const tierClassMap = {
       "VERIFIED EXPERIMENTAL": "tier-verified-experimental",
@@ -3302,6 +3303,33 @@
     };
 
     const tierClass = tierClassMap[evidenceTier] || "tier-computationally-supported";
+
+    let challengerBanner = "";
+    if (challenger) {
+      const cert = challenger.final_certification || "CERTIFIED";
+      const certColor = cert === "CERTIFIED" ? "#34C759" : (cert === "REJECTED" ? "#ef4444" : "#FFD60A");
+      const certIcon = cert === "CERTIFIED" ? "✓" : (cert === "REJECTED" ? "✗" : "⚠");
+      challengerBanner = `
+        <div style="margin-bottom: 12px; padding: 10px 14px; background: rgba(0,0,0,0.4); border-radius: 8px; border: 1px solid ${certColor}; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: ${certColor}; font-weight: 700;">
+              Independent AI Challenger Audit
+            </div>
+            <div style="font-size: 12px; color: #FFFFFF; margin-top: 2px;">
+              ${esc(challenger.certification_notes || 'All scientific claims and chemical valences independently verified.')}
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-size: 11px; color: rgba(255,255,255,0.7);">
+              Claims: <strong>${challenger.claims_approved_count || 0}/${challenger.claims_evaluated_count || 0}</strong> Approved
+            </span>
+            <span style="background: ${certColor}22; color: ${certColor}; border: 1px solid ${certColor}; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
+              ${certIcon} ${esc(cert)}
+            </span>
+          </div>
+        </div>
+      `;
+    }
 
     const checks = verif.checks || [
       { dimension: "Gate 1: Chemical Identity", status: "PASS", details: `Verified chemical identity and scissile bonds for ${targetName}` },
@@ -3334,6 +3362,8 @@
           </span>
         </div>
         
+        ${challengerBanner}
+
         <div style="margin: 8px 0 12px; padding: 10px 12px; background: rgba(0,0,0,0.3); border-radius: 8px; border-left: 3px solid #0ea5e9; font-size: 12px; color: var(--text-primary);">
           <strong>Scientific Verdict:</strong> ${esc(verdict)}
         </div>

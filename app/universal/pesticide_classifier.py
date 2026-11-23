@@ -458,3 +458,52 @@ def classify_compound(
             results.append(classification)
 
     return results
+
+
+@dataclass
+class SingleClassificationResult:
+    primary_class: str
+    subclass: str
+    target_site: str
+    mode_of_action: Optional[str] = None
+    hrac_code: Optional[str] = None
+    irac_code: Optional[str] = None
+    frac_code: Optional[str] = None
+    confidence: float = 0.85
+
+
+def classify_pesticide(smiles: str = "", name: str = "", formula: str = "") -> SingleClassificationResult:
+    """Classifies a pesticide into a single canonical classification result."""
+    results = classify_compound(smiles=smiles, name=name, formula=formula)
+    if results:
+        top = results[0]
+        hrac = None
+        irac = None
+        frac = None
+        for cls_name in top.chemical_classes:
+            if "HRAC" in cls_name:
+                hrac = cls_name
+            if "IRAC" in cls_name:
+                irac = cls_name
+            if "FRAC" in cls_name:
+                frac = cls_name
+        category = top.chemical_classes[0] if top.chemical_classes else "Synthetic Xenobiotic"
+        sub = top.chemical_subclass or (top.chemical_classes[-1] if top.chemical_classes else "Unknown")
+        chem_family = sub.split(":", 1)[1] if ":" in sub else sub
+        return SingleClassificationResult(
+            primary_class=chem_family,
+            subclass=sub,
+            target_site=top.target_site or "Unspecified",
+            mode_of_action=top.mode_of_action,
+            hrac_code=hrac,
+            irac_code=irac,
+            frac_code=frac,
+            confidence=0.95 if top.evidence_level == "EXPERIMENTAL" else 0.85
+        )
+    return SingleClassificationResult(
+        primary_class="Synthetic Xenobiotic",
+        subclass="Unclassified Xenobiotic",
+        target_site="Unknown",
+        confidence=0.3
+    )
+

@@ -67,12 +67,26 @@ class ResearchMemoryManager:
             ).fetchall()
             prior_hypotheses = [dict(r) for r in hyp_rows]
 
-            # 3. Prior research runs
+            # 3. Prior research runs with audit cross-check
             run_rows = conn.execute(
                 "SELECT id, created_at, pesticide FROM research_runs WHERE LOWER(pesticide) LIKE ? ORDER BY id DESC LIMIT 5",
                 (f"%{c_clean}%",)
             ).fetchall()
-            prior_runs = [dict(r) for r in run_rows]
+            prior_runs = []
+            for r in run_rows:
+                run_dict = dict(r)
+                # Check if audited in historical_revalidation_audits
+                audit_row = conn.execute(
+                    "SELECT audit_status, detected_violations_json FROM historical_revalidation_audits WHERE run_id=? ORDER BY audit_id DESC LIMIT 1",
+                    (run_dict["id"],)
+                ).fetchone()
+                if audit_row:
+                    run_dict["audit_status"] = audit_row[0]
+                    run_dict["audit_warning"] = "Prior run flagged with scientific violations — parameters must not be treated as ground truth." if audit_row[0] == "INVALID" else "Audited under zero-fabrication gate."
+                else:
+                    run_dict["audit_status"] = "UNAUDITED_HISTORICAL"
+                    run_dict["audit_warning"] = "Unverified historical run; treat parameters with caution."
+                prior_runs.append(run_dict)
 
             # 4. Prior memory investigations
             mem_rows = conn.execute(
@@ -83,6 +97,15 @@ class ResearchMemoryManager:
 
         has_prior_knowledge = bool(prior_designs or prior_hypotheses or prior_runs or prior_memories)
 
+        # Distinguish between unverified memory and ground truth
+        has_flagged_prior = any(r.get("audit_status") == "INVALID" for r in prior_runs)
+        if has_flagged_prior:
+            reusability = "Prior runs exist but contain flagged scientific violations; running fresh zero-fabrication investigation"
+        elif has_prior_knowledge:
+            reusability = "Reusing validated prior knowledge with evidence tier governance"
+        else:
+            reusability = "Initiating fresh investigation pipeline"
+
         return {
             "compound_name": compound_name,
             "has_prior_knowledge": has_prior_knowledge,
@@ -91,7 +114,8 @@ class ResearchMemoryManager:
             "prior_hypotheses": prior_hypotheses,
             "prior_research_runs": prior_runs,
             "prior_investigations": prior_memories,
-            "reusability_status": "Reusing validated prior knowledge to accelerate discovery" if has_prior_knowledge else "Initiating fresh investigation pipeline"
+            "has_flagged_prior_violations": has_flagged_prior,
+            "reusability_status": reusability
         }
 
     def record_hypothesis(

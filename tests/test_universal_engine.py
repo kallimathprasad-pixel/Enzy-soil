@@ -15,6 +15,7 @@ Tests Phases 1 to 14:
 - End-to-End Universal Pipeline Integration
 """
 
+import os
 import sqlite3
 import pytest
 
@@ -498,7 +499,7 @@ def test_clean_report_approved_by_gate():
 
 def test_revalidate_historical_runs_does_not_modify_original():
     """Historical runs table rows are preserved untouched."""
-    db_path = "enzysoil_ai_v3/data/enzysoil.db"
+    db_path = "enzysoil_ai_v3/data/enzysoil.db" if os.path.exists("enzysoil_ai_v3/data/enzysoil.db") else "data/enzysoil.db"
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
     cur.execute("SELECT count(*) FROM research_runs")
@@ -519,7 +520,7 @@ def test_revalidate_historical_runs_does_not_modify_original():
 
 def test_historical_audit_records_persisted():
     """Revalidation audit records are written to historical_revalidation_audits table."""
-    db_path = "enzysoil_ai_v3/data/enzysoil.db"
+    db_path = "enzysoil_ai_v3/data/enzysoil.db" if os.path.exists("enzysoil_ai_v3/data/enzysoil.db") else "data/enzysoil.db"
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
     cur.execute(

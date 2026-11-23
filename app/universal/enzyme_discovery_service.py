@@ -500,7 +500,7 @@ def _search_local_curated(ec_number: str, compound_name: str,
                     published_evidence=[{"source": "Pesticide Properties DataBase (PPDB)", "strains": srcs.get("microbial_strains")}],
                     functional_annotation=f"Primary biodegradation enzyme for {compound_name} reported in literature/PPDB.",
                     evidence_limitations=["Retrieved from authoritative local pesticide biodegradation catalog."],
-                    evidence_category=EvidenceCategory.EXPERIMENTALLY_VERIFIED if acc != "CATALOG_REF" else EvidenceCategory.LITERATURE_SUPPORTED,
+                    evidence_category=EvidenceCategory.EXPERIMENTALLY_VERIFIED if acc != "CATALOG_REF" else EvidenceCategory.EXPERIMENTALLY_RELATED,
                     confidence_score=0.92,
                 ))
     except Exception as exc:
@@ -514,17 +514,21 @@ def _search_local_curated(ec_number: str, compound_name: str,
 # ---------------------------------------------------------------------------
 
 def discover_enzymes(
-    reaction_predictions: list,  # List[ReactionPrediction]
-    chemical_identity: Any,       # ChemicalIdentity
+    reaction_predictions: Optional[list] = None,
+    chemical_identity: Any = None,
+    compound_name: str = "",
+    smiles: str = "",
+    formula: str = "",
+    compound_classes: Optional[list] = None,
 ) -> List[EnzymeCandidate]:
     """
     Discover enzyme candidates for a list of reaction predictions.
 
     Parameters
     ----------
-    reaction_predictions : list of ReactionPrediction
+    reaction_predictions : list of ReactionPrediction, optional
         Predicted degradation reactions for the compound.
-    chemical_identity : ChemicalIdentity
+    chemical_identity : ChemicalIdentity, optional
         Resolved chemical identity of the query compound.
 
     Returns
@@ -533,15 +537,27 @@ def discover_enzymes(
         Deduplicated, ranked list of enzyme candidates.
         Never fabricates accession numbers, sequences, or evidence.
     """
+    if chemical_identity is None and (compound_name or smiles or formula):
+        from .chemical_identity_resolver import resolve_identity
+        chemical_identity = resolve_identity(compound_name or smiles or formula)
+
+    if reaction_predictions is None and chemical_identity is not None:
+        from .reaction_engine import predict_reactions
+        reaction_predictions = predict_reactions(chemical_identity)
+
     if not reaction_predictions:
         logger.info("discover_enzymes: no reaction predictions supplied; returning empty list.")
         return []
 
     # Extract compound metadata safely
-    compound_name = getattr(chemical_identity, "compound_name", "") or ""
-    compound_formula = getattr(chemical_identity, "formula", "") or ""
-    compound_classes_raw = getattr(chemical_identity, "functional_groups", []) or []
-    compound_classes = list(compound_classes_raw) if compound_classes_raw else []
+    if not compound_name and chemical_identity:
+        compound_name = getattr(chemical_identity, "compound_name", "") or ""
+    if not formula and chemical_identity:
+        formula = getattr(chemical_identity, "formula", "") or ""
+    compound_formula = formula
+    if not compound_classes and chemical_identity:
+        compound_classes_raw = getattr(chemical_identity, "functional_groups", []) or []
+        compound_classes = list(compound_classes_raw) if compound_classes_raw else []
 
     all_candidates: List[EnzymeCandidate] = []
     seen_accessions: set = set()
