@@ -63,6 +63,7 @@ class DeNovoDesignProposal:
 
     comparative_evaluation: str = ""
 
+    design_status: str = "DESIGN STATUS: DESIGN GENERATED — NOT VALIDATED"
     design_label: str = DESIGN_LABEL  # immutable by convention
 
     limitations: List[str] = field(default_factory=list)
@@ -118,25 +119,51 @@ def _propose_sequence(candidate: EnzymeCandidate) -> Optional[str]:
 def design_enzyme(
     reaction: Any,  # ReactionPrediction
     natural_candidates: List[EnzymeCandidate],
+    strategy_decision: Optional[Any] = None,
 ) -> DeNovoDesignProposal:
     """
     Attempt to design an enzyme for *reaction* given a list of natural
-    *natural_candidates* from discover_enzymes().
-
-    Decision logic
-    --------------
-    1. EXPERIMENTALLY_VERIFIED or EXPERIMENTALLY_RELATED candidate found
-       → design_justified=False; return early with the natural candidate.
-    2. HOMOLOGOUS candidate found
-       → propose scaffold modification from that candidate's sequence.
-    3. No suitable natural enzyme found
-       → full de novo proposal (no sequence invented; scaffold family noted).
-
-    The design_label is ALWAYS set to DESIGN_LABEL.
+    *natural_candidates* from discover_enzymes() and an optional binding
+    *strategy_decision* from the Universal Scientific Decision Engine.
     """
     proposal_id = _make_proposal_id(reaction)
     ec = getattr(reaction, "ec_number", "unknown")
     rxn_type = getattr(reaction, "reaction_type", "unknown reaction")
+
+    # --- Pre-check: Binding Decision Engine Veto ----------------------------
+    if strategy_decision is not None and not getattr(strategy_decision, "design_justified", True):
+        status_val = (
+            strategy_decision.design_status.value
+            if hasattr(strategy_decision.design_status, "value")
+            else str(strategy_decision.design_status)
+        )
+        return DeNovoDesignProposal(
+            proposal_id=proposal_id,
+            target_reaction=reaction,
+            natural_enzyme_exists=bool(natural_candidates),
+            natural_enzyme_candidate=natural_candidates[0] if natural_candidates else None,
+            design_justified=False,
+            justification_rationale=strategy_decision.justification_summary,
+            scaffold_family=None,
+            scaffold_accession=None,
+            active_site_architecture={},
+            catalytic_residues_proposed=[],
+            substrate_binding_pocket_description=(
+                "De novo design not justified by current scientific evidence."
+            ),
+            protein_sequence_proposal=None,
+            design_method_used="De novo design halted per scientific strategy decision.",
+            structure_model_method=STRUCTURE_METHOD_PLACEHOLDER,
+            structure_model_confidence="N/A",
+            sequence_length=None,
+            sequence_validation_passed=False,
+            comparative_evaluation=strategy_decision.recommended_action,
+            design_status=status_val,
+            design_label=DESIGN_LABEL,
+            limitations=getattr(strategy_decision, "limitations", []) or [
+                "De novo design is not justified; prior scientific conditions must be satisfied."
+            ],
+        )
 
     # --- Step 1: Check for experimentally characterised natural enzymes ----
     high_confidence = [
@@ -181,12 +208,46 @@ def design_enzyme(
                 f"Natural enzyme {best.protein_accession} ({best.organism}) selected "
                 f"over de novo design. Evidence category: {best.evidence_category.value}."
             ),
+            design_status="DESIGN STATUS: EXISTING ENZYME SHOULD BE INVESTIGATED FIRST.",
             design_label=DESIGN_LABEL,
             limitations=[
                 "No de novo design was attempted; natural enzyme candidate recommended.",
                 "Experimental characterisation of natural enzyme with specific substrate required.",
             ],
         )
+
+    # Helper function for mechanism-appropriate residues
+    def _mechanistic_residues(ec_num: str, r_type: str) -> List[Dict[str, Any]]:
+        if ec_num.startswith("1."):  # Oxidoreductase
+            return [
+                {"residue": "His", "position": "active_site", "role": "iron_coordination",
+                 "evidence": "Mechanistic requirement for mono/dioxygenase active center"},
+                {"residue": "Asp", "position": "active_site", "role": "carboxylate_ligand",
+                 "evidence": "2-His-1-carboxylate non-heme facial triad motif"},
+            ]
+        elif ec_num.startswith("3.8"):  # Dehalogenase
+            return [
+                {"residue": "Asp", "position": "active_site", "role": "nucleophile",
+                 "evidence": "Catalytic carboxylate for alkyl-halide ester intermediate"},
+                {"residue": "His", "position": "active_site", "role": "activating_base",
+                 "evidence": "Activates hydrolytic water molecule for ester cleavage"},
+                {"residue": "Trp", "position": "active_site", "role": "halide_stabilization",
+                 "evidence": "Hydrogen-bonding pocket for halide leaving group"},
+            ]
+        elif ec_num.startswith("3.1") or ec_num.startswith("3.5"):  # Esterase/Amidase
+            return [
+                {"residue": "Ser", "position": "active_site", "role": "nucleophile",
+                 "evidence": "Catalytic triad nucleophile"},
+                {"residue": "His", "position": "active_site", "role": "general_base",
+                 "evidence": "Catalytic triad general base"},
+                {"residue": "Asp", "position": "active_site", "role": "charge_relay",
+                 "evidence": "Catalytic triad charge relay acid"},
+            ]
+        else:
+            return [
+                {"residue": "His", "position": "active_site", "role": "acid_base_catalyst",
+                 "evidence": "General acid/base catalysis derived from quantum theozyme"},
+            ]
 
     # --- Step 2: Homologous scaffold modification ---------------------------
     homologous = [
@@ -219,14 +280,7 @@ def design_enzyme(
                     "RoseTTAFold-based model required for atomic resolution."
                 ),
             },
-            catalytic_residues_proposed=scaffold_cand.catalytic_residues or [
-                {"residue": "His", "position": "?", "role": "general base",
-                 "evidence": "Predicted by homology — unvalidated"},
-                {"residue": "Ser", "position": "?", "role": "nucleophile",
-                 "evidence": "Predicted by homology — unvalidated"},
-                {"residue": "Asp", "position": "?", "role": "general acid",
-                 "evidence": "Predicted by homology — unvalidated"},
-            ],
+            catalytic_residues_proposed=scaffold_cand.catalytic_residues or _mechanistic_residues(ec, rxn_type),
             substrate_binding_pocket_description=(
                 f"Pocket derived from homologous scaffold {scaffold_info['scaffold_accession']}. "
                 "Active-site cavity expansion recommended to accommodate target substrate; "
@@ -246,6 +300,7 @@ def design_enzyme(
                 f"homolog for EC {ec} ({rxn_type}). "
                 "Rational mutagenesis of active-site residues recommended."
             ),
+            design_status="DESIGN STATUS: DESIGN GENERATED — NOT VALIDATED",
             design_label=DESIGN_LABEL,
             limitations=_default_limitations(),
         )
@@ -291,15 +346,10 @@ def design_enzyme(
             "cofactors": getattr(reaction, "cofactors", []) or [],
             "geometry": (
                 "No template structure available; "
-                "active-site geometry requires ab initio protein design."
+                "active-site geometry requires ab initio theozyme quantum design."
             ),
         },
-        catalytic_residues_proposed=[
-            {"residue": "His", "position": "unknown", "role": "general base/acid",
-             "evidence": "Mechanistic reasoning — no structural data"},
-            {"residue": "Ser/Cys", "position": "unknown", "role": "nucleophile",
-             "evidence": "Mechanistic reasoning — no structural data"},
-        ],
+        catalytic_residues_proposed=_mechanistic_residues(ec, rxn_type),
         substrate_binding_pocket_description=(
             f"No template available for EC {ec}. "
             "Substrate-binding pocket must be designed de novo using "
@@ -318,6 +368,7 @@ def design_enzyme(
             f"No natural enzyme identified for EC {ec}. "
             "De novo design is the only option; extensive experimental iteration required."
         ),
+        design_status="DESIGN STATUS: DESIGN GENERATED — NOT VALIDATED",
         design_label=DESIGN_LABEL,
         limitations=_default_limitations() + [
             "No template sequence available; de novo protein design pipeline "

@@ -22,6 +22,7 @@ from .chemical_identity_resolver import resolve_identity, ChemicalIdentity
 from .pesticide_classifier import classify_compound, PesticideClassification
 from .reaction_engine import predict_reactions, ReactionPrediction
 from .enzyme_discovery_service import discover_enzymes, EnzymeCandidate, EvidenceCategory
+from .decision_engine import evaluate_scientific_strategy, ScientificDecision
 from .denovo_design_service import design_enzyme, DeNovoDesignProposal
 from .pathway_engine import reconstruct_pathway, MetabolicPathway
 from .sequence_validator import validate_sequence, SequenceValidationResult
@@ -75,9 +76,21 @@ def run_universal_research(
     # 4. Universal Enzyme Discovery
     enzymes: List[EnzymeCandidate] = discover_enzymes(reactions, identity)
 
+    # 4.5. Universal Scientific Decision Strategy
+    strategy_decision: ScientificDecision = evaluate_scientific_strategy(
+        compound_name=identity.compound_name or compound_query,
+        identity=identity,
+        classifications=classifications,
+        natural_candidates=enzymes,
+        literature_records=[],
+        reactions=reactions,
+    )
+
     # 5. De Novo Enzyme Design Governance
     top_reaction = reactions[0] if reactions else None
-    design_proposal: DeNovoDesignProposal = design_enzyme(top_reaction, enzymes)
+    design_proposal: DeNovoDesignProposal = design_enzyme(
+        top_reaction, enzymes, strategy_decision=strategy_decision
+    )
 
     # 6. DNA/Protein Sequence Validation (if sequence is proposed)
     seq_val_result: Optional[SequenceValidationResult] = None
@@ -166,9 +179,19 @@ def run_universal_research(
             }
             for e in enzymes
         ],
+        "scientific_strategy": {
+            "selected_option": strategy_decision.selected_option.value,
+            "design_status": strategy_decision.design_status.value,
+            "design_justified": strategy_decision.design_justified,
+            "justification_summary": strategy_decision.justification_summary,
+            "recommended_action": strategy_decision.recommended_action,
+            "evaluated_options": strategy_decision.evaluated_options,
+            "limitations": strategy_decision.limitations,
+        },
         "design_proposal": {
             "proposal_id": design_proposal.proposal_id,
             "design_justified": design_proposal.design_justified,
+            "design_status": design_proposal.design_status,
             "natural_enzyme_exists": design_proposal.natural_enzyme_exists,
             "justification_rationale": design_proposal.justification_rationale,
             "design_label": design_proposal.design_label,

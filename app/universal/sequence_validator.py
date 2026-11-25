@@ -56,6 +56,28 @@ RESTRICTION_SITES: Dict[str, str] = {
     'XhoI':    'CTCGAG',
 }
 
+# 3-letter to 1-letter amino acid mapping
+AA_3_TO_1: Dict[str, str] = {
+    'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C',
+    'GLU': 'E', 'GLN': 'Q', 'GLY': 'G', 'HIS': 'H', 'ILE': 'I',
+    'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P',
+    'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V',
+    'SEC': 'U', 'PYL': 'O'
+}
+
+# Calibrated host GC content ranges (%)
+HOST_GC_BOUNDS: Dict[str, Tuple[float, float]] = {
+    "Pseudomonas putida": (58.0, 66.0),
+    "Cupriavidus necator": (62.0, 69.0),
+    "Escherichia coli": (48.0, 54.0),
+    "Bacillus subtilis": (40.0, 46.0),
+    "Rhodococcus erythropolis": (62.0, 70.0),
+}
+
+# BioBrick cloning prefix and suffix
+BIOBRICK_PREFIX = "GAATTCGCGGCCGCTTCTAGAG"
+BIOBRICK_SUFFIX = "TACTAGTAGCGGCCGCTGCAG"
+
 # Codon tables — mirrors CODON_TABLES in enzyme_designer.py
 CODON_TABLES: Dict[str, Dict[str, str]] = {
     "Pseudomonas putida": {
@@ -129,6 +151,7 @@ class SequenceValidationResult:
 
     validation_errors: List[str] = field(default_factory=list)
     validation_warnings: List[str] = field(default_factory=list)
+    design_status: str = "DESIGN STATUS: DESIGN GENERATED — NOT VALIDATED"
 
 
 # ---------------------------------------------------------------------------
@@ -242,25 +265,11 @@ def validate_sequence(
     dna_seq: Optional[str] = None,
     host: str = "Escherichia coli",
     dna: Optional[str] = None,
+    catalytic_residues: Optional[List[Dict[str, Any]]] = None,
 ) -> SequenceValidationResult:
     """
-    Validate a protein and DNA construct pair.
-
-    Parameters
-    ----------
-    protein_seq : str, optional
-        Amino acid sequence (single-letter code, with or without trailing stop '*').
-    dna_seq : str, optional
-        DNA coding sequence (may include the stop codon triplet).
-    host : str
-        Expression host for codon usage analysis. Must be a key in CODON_TABLES.
-    dna : str, optional
-        Alternative parameter name for dna_seq.
-
-    Returns
-    -------
-    SequenceValidationResult
-        Full validation report with errors and warnings.
+    Validate a protein and DNA construct pair with exact residue indexing,
+    host-specific GC calibration, and cloning artifact detection.
     """
     if dna_seq is None and dna is not None:
         dna_seq = dna
@@ -333,6 +342,28 @@ def validate_sequence(
     elif dna and not reading_frame_intact:
         translated = None
 
+    # --- Catalytic residue indexing & identity check -----------------------
+    target_protein = translated if (translated is not None) else prot
+    if catalytic_residues and target_protein:
+        for item in catalytic_residues:
+            res_claim = str(item.get("residue", "")).strip()
+            pos_claim = item.get("position")
+            if pos_claim is not None and str(pos_claim).isdigit():
+                pos_int = int(pos_claim)
+                if pos_int < 1 or pos_int > len(target_protein):
+                    errors.append(
+                        f"Claimed catalytic residue {res_claim}{pos_int} is out of bounds "
+                        f"for sequence of length {len(target_protein)} aa."
+                    )
+                else:
+                    expected_aa = AA_3_TO_1.get(res_claim.upper(), res_claim.upper())
+                    actual_aa = target_protein[pos_int - 1]
+                    if expected_aa and expected_aa != actual_aa:
+                        errors.append(
+                            f"Claimed catalytic residue {res_claim}{pos_int} does not match "
+                            f"translated sequence residue '{actual_aa}' at position {pos_int}."
+                        )
+
     # --- GC content ---------------------------------------------------------
     gc = _gc_content(dna) if dna else 0.0
     if dna:
@@ -340,6 +371,25 @@ def validate_sequence(
             warnings.append(f"GC content {gc}% is very low (< 30%); may affect expression.")
         elif gc > 70.0:
             warnings.append(f"GC content {gc}% is very high (> 70%); may impair transcription.")
+
+        # Host-calibrated GC bounds check
+        if host in HOST_GC_BOUNDS:
+            min_gc, max_gc = HOST_GC_BOUNDS[host]
+            if gc < min_gc or gc > max_gc:
+                warnings.append(
+                    f"GC content {gc:.1f}% is outside calibrated range for {host} ({min_gc:.1f}–{max_gc:.1f}%)."
+                )
+
+    # --- BioBrick / Cloning Junction Scanning -------------------------------
+    if dna:
+        if dna.startswith("GAATTC") or dna.startswith(BIOBRICK_PREFIX):
+            warnings.append(
+                "BioBrick/EcoRI prefix detected at 5' terminus; verify that cloning junction is excluded from ORF."
+            )
+        if dna.endswith("CTGCAG") or dna.endswith(BIOBRICK_SUFFIX):
+            warnings.append(
+                "BioBrick/PstI suffix detected at 3' terminus; verify that cloning junction is excluded from ORF."
+            )
 
     # --- Restriction sites --------------------------------------------------
     restriction_hits = _scan_restriction_sites(dna) if dna else []
@@ -364,8 +414,12 @@ def validate_sequence(
             "consider codon optimisation for improved expression."
         )
 
-    # --- Overall validity ---------------------------------------------------
+    # --- Overall validity & Design Status -----------------------------------
     is_valid = len(errors) == 0
+    if is_valid:
+        design_status = "DESIGN STATUS: SEQUENCE VALIDATED — STRUCTURE UNVALIDATED"
+    else:
+        design_status = "DESIGN STATUS: INVALID — SEQUENCE VALIDATION FAILED"
 
     return SequenceValidationResult(
         protein_sequence=protein_seq,
@@ -385,6 +439,7 @@ def validate_sequence(
         codon_adaptation_index=cai,
         validation_errors=errors,
         validation_warnings=warnings,
+        design_status=design_status,
     )
 
 
@@ -393,8 +448,14 @@ def validate_dna_sequence(
     host: str = "Escherichia coli",
     protein_seq: Optional[str] = None,
     dna_seq: Optional[str] = None,
+    catalytic_residues: Optional[List[Dict[str, Any]]] = None,
 ) -> SequenceValidationResult:
     """Validate a DNA sequence construct, translating protein automatically if not provided."""
     target_dna = dna or dna_seq or ""
-    return validate_sequence(protein_seq=protein_seq, dna_seq=target_dna, host=host)
+    return validate_sequence(
+        protein_seq=protein_seq,
+        dna_seq=target_dna,
+        host=host,
+        catalytic_residues=catalytic_residues,
+    )
 

@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from .chemical_balance import validate_chemical_plausibility, verify_reaction_atom_balance
+
 
 # ---------------------------------------------------------------------------
 # Enumerations
@@ -398,6 +400,102 @@ def _validate_active_site_and_contradiction_claims(run_data: Dict[str, Any]) -> 
     return claims
 
 
+def _validate_chemical_and_stoichiometric_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
+    """
+    Validate chemical structure plausibility, atom conservation,
+    and non-transferability of plant tolerance enzymes to bacterial catabolism.
+    """
+    claims: List[ClaimValidation] = []
+
+    compound_name = str(
+        run_data.get("compound_name")
+        or run_data.get("pesticide")
+        or (run_data.get("identity") or {}).get("name")
+        or ""
+    ).strip()
+
+    identity = run_data.get("identity") or {}
+    formula = str(identity.get("formula") or run_data.get("formula") or "")
+    smiles = str(identity.get("smiles") or run_data.get("smiles") or "")
+
+    # 1. Chemical identity and valence plausibility
+    pathway = run_data.get("pathway") or {}
+    steps = pathway.get("steps") or []
+    step_descs = " ".join([str(s.get("transformation", "")) + " " + str(s.get("product", "")) for s in steps if isinstance(s, dict)])
+    if compound_name and (formula or smiles):
+        is_plausible, plausibility_errors = validate_chemical_plausibility(
+            compound_name=compound_name,
+            formula=formula,
+            smiles=smiles,
+            proposed_pathway_summary=step_descs,
+        )
+        if not is_plausible:
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Chemical identity validation for {compound_name}",
+                claim_type="chemical_identity",
+                evidence_status=EvidenceStatus.INVALID,
+                display_label="Chemical structure violation",
+            )
+            _block(c, f"Chemical plausibility violation: {'; '.join(plausibility_errors)}")
+            claims.append(c)
+
+    # 2. Reaction Stoichiometry & Atom Balance
+    reactions = run_data.get("reaction_predictions") or run_data.get("reactions") or []
+    if isinstance(reactions, list):
+        for rxn in reactions:
+            if not isinstance(rxn, dict):
+                continue
+            rxn_id = rxn.get("reaction_id", "rxn")
+            sub_form = rxn.get("substrate_formula")
+            prod_form = rxn.get("product_formula")
+            cofactors = rxn.get("cofactors") or []
+            if sub_form and prod_form:
+                bal = verify_reaction_atom_balance(
+                    reaction_id=rxn_id,
+                    substrate_formula=sub_form,
+                    product_formula=prod_form,
+                    cofactors=cofactors,
+                    byproducts=[],
+                )
+                if not bal.is_balanced:
+                    c = ClaimValidation(
+                        claim_id=_new_claim_id(),
+                        claim_text=f"Atom balance for reaction {rxn_id}",
+                        claim_type="reaction_stoichiometry",
+                        evidence_status=EvidenceStatus.HYPOTHETICAL,
+                        display_label=f"Stoichiometric imbalance ({rxn_id})",
+                    )
+                    _hypothetical(c, f"Unbalanced elemental stoichiometry: {bal.error_message}")
+                    claims.append(c)
+
+    # 3. Non-transferability of plant tolerance enzymes (PDB 1AXD) to bacterial catabolism
+    c_lower = compound_name.lower()
+    if any(k in c_lower for k in ["acetochlor", "alachlor", "metolachlor", "chloroacetanilide"]):
+        enzymes = run_data.get("enzyme_candidates") or []
+        for enz in enzymes:
+            if isinstance(enz, dict):
+                acc = str(enz.get("accession") or enz.get("protein_accession") or "")
+                org = str(enz.get("organism") or "")
+                cat_res = enz.get("catalytic_residues") or []
+                if "1AXD" in acc.upper() or "zea mays" in org.lower():
+                    c = ClaimValidation(
+                        claim_id=_new_claim_id(),
+                        claim_text=f"Enzyme assignment for {compound_name}: Plant GST {acc} ({org})",
+                        claim_type="enzyme_assignment",
+                        evidence_status=EvidenceStatus.INVALID,
+                        display_label="Plant safener cross-transfer violation",
+                    )
+                    _block(
+                        c,
+                        "Scientific violation: Plant GST (PDB 1AXD) is a crop tolerance enzyme, "
+                        "NOT an experimentally verified bacterial soil degradation enzyme."
+                    )
+                    claims.append(c)
+
+    return claims
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -426,6 +524,7 @@ def validate_report(run_data: Dict[str, Any]) -> ReportValidationResult:
     )
 
     all_claims: List[ClaimValidation] = []
+    all_claims.extend(_validate_chemical_and_stoichiometric_claims(run_data))
     all_claims.extend(_validate_enzyme_claims(run_data))
     all_claims.extend(_validate_pathway_claims(run_data))
     all_claims.extend(_validate_docking_claims(run_data))

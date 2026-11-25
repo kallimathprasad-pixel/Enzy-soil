@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Any
 
+from .enzyme_discovery_service import EvidenceCategory
+
 logger = logging.getLogger("enzysoil.decision_engine")
 
 
@@ -147,10 +149,19 @@ def evaluate_scientific_strategy(
     # -------------------------------------------------------------------------
     exact_exp_candidates = [
         c for c in natural_candidates
-        if getattr(c, "is_exact_substrate_match", False) and (
-            getattr(c, "evidence_category", None) in ["EXPERIMENTALLY_VERIFIED", "EXPERIMENTALLY_VALIDATED"]
-            or "purified" in str(getattr(c, "experimental_evidence_level", "")).lower()
-            or "crystallography" in str(getattr(c, "experimental_evidence_level", "")).lower()
+        if (
+            (
+                str(getattr(c, "evidence_category", "")).upper() in ["EXPERIMENTALLY_VERIFIED", "EXPERIMENTALLY_VALIDATED", "EVIDENCECATEGORY.EXPERIMENTALLY_VERIFIED"]
+                or getattr(c, "evidence_category", None) == EvidenceCategory.EXPERIMENTALLY_VERIFIED
+                or "purified" in str(getattr(c, "experimental_evidence_level", "")).lower()
+                or "crystallography" in str(getattr(c, "experimental_evidence_level", "")).lower()
+            )
+            and not (
+                "plant" in str(getattr(c, "organism", "")).lower()
+                or "plant" in str(getattr(c, "taxonomy_domain", "")).lower()
+                or "zea mays" in str(getattr(c, "organism", "")).lower()
+                or "1axd" in str(getattr(c, "protein_accession", "")).lower()
+            )
         )
     ]
 
@@ -189,7 +200,15 @@ def evaluate_scientific_strategy(
     # Check if candidate is a plant tolerance enzyme (e.g. Zea mays GST for Acetochlor)
     plant_tolerance_candidates = [
         c for c in natural_candidates
-        if "plant" in str(getattr(c, "taxonomy_domain", "")).lower() or "safener" in str(getattr(c, "enzyme_name", "")).lower()
+        if (
+            "plant" in str(getattr(c, "taxonomy_domain", "")).lower()
+            or "plant" in str(getattr(c, "organism", "")).lower()
+            or "zea mays" in str(getattr(c, "organism", "")).lower()
+            or "plant" in str(getattr(c, "domain_architecture", "")).lower()
+            or "safener" in str(getattr(c, "functional_annotation", "")).lower()
+            or "safener" in str(getattr(c, "enzyme_name", "")).lower()
+            or "1axd" in str(getattr(c, "protein_accession", "")).lower()
+        )
     ]
 
     if plant_tolerance_candidates:
