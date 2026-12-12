@@ -1155,14 +1155,15 @@ def verify_citation_endpoint(payload: dict):
     from .staging_ai_engine.schemas.evidence import LiteratureEvidenceRecord
     doi = payload.get("doi", "")
     title = payload.get("title", "")
-    check_online = payload.get("check_online", False)
+    check_online = payload.get("check_online", True) is not False
     rec = LiteratureEvidenceRecord(doi=doi, title=title)
     is_valid, note = StagingFalseInformationFilter.verify_citation(rec, check_online=check_online)
     return {
         "doi": doi,
         "is_valid": is_valid,
         "verification_note": note,
-        "status": "APPROVED" if is_valid else "REJECTED"
+        "status": "METADATA_MATCHED" if is_valid else "UNVERIFIED",
+        "claim_verified": False
     }
 
 
