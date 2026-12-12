@@ -45,7 +45,7 @@ class StagingFalseInformationFilter:
     }
 
     @classmethod
-    def verify_citation(cls, record: LiteratureEvidenceRecord, check_online: bool = False) -> Tuple[bool, str]:
+    def verify_citation(cls, record: LiteratureEvidenceRecord, check_online: bool = True) -> Tuple[bool, str]:
         """
         Validates DOI format and authenticity.
         """
@@ -65,12 +65,18 @@ class StagingFalseInformationFilter:
         if any(marker in clean_doi.lower() for marker in suspicious_markers):
             return False, f"Fabricated DOI marker detected: {clean_doi}"
 
-        if check_online:
-            res = StagingDatabaseHub.verify_doi_online(clean_doi)
-            if not res.get("exists", False):
-                return False, f"DOI not found in authoritative registry: {clean_doi}"
-
-        return True, "Valid DOI format"
+        if not check_online:
+            return False, "UNVERIFIED: DOI format passed; registry lookup not performed"
+        try:
+            res = StagingDatabaseHub.verify_doi_online(clean_doi) or {}
+        except Exception:
+            return False, "UNVERIFIED: registry lookup unavailable"
+        if not res.get("exists", False):
+            return False, "UNVERIFIED: DOI not confirmed by Crossref (" + str(res.get("status", "UNKNOWN")) + ")"
+        normalize = lambda value: re.sub(r"[^\w]+", "", (value or "").casefold())
+        if not normalize(record.title) or normalize(record.title) != normalize(res.get("title")):
+            return False, "UNVERIFIED: supplied title missing or differs from registry title"
+        return True, "Registry DOI and title matched; scientific claim support NOT verified"
 
     @classmethod
     def detect_duplicate_sources(cls, citations: List[LiteratureEvidenceRecord]) -> List[str]:
