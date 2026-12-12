@@ -6,10 +6,17 @@
 (() => {
   'use strict';
 
-  // Base URL for API calls - handles file:// protocol or foreign ports seamlessly
-  const API_BASE = (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '8000'))
-    ? 'http://127.0.0.1:8000'
-    : '';
+  // Remote Cloud API resolution: never falls back to a local 127.0.0.1 compute server.
+  function resolveCloudApiBase() {
+    const stored = (localStorage.getItem('enzysoil_cloud_api_base') || '').trim().replace(/\/+$/, '');
+    const explicit = (window.ENZYSOIL_API_BASE || stored || '').trim().replace(/\/+$/, '');
+    if (explicit) return explicit;
+    if (window.location.protocol === 'file:') {
+      return '';
+    }
+    return '';
+  }
+  const API_BASE = resolveCloudApiBase();
 
   // --- PRESET DATABASE FOR INSTANT POPULATION ---
   const PRESET_DATA = {
@@ -308,7 +315,7 @@
       document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('enzysoil-theme', theme);
       if (toggleBtn) {
-        toggleBtn.textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+        toggleBtn.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
         toggleBtn.setAttribute('title', `Switch to ${theme === 'dark' ? 'Pearlescent White' : 'Midnight Obsidian'} Liquid Glass`);
       }
       setTimeout(updateNavIndicator, 60);
@@ -925,8 +932,8 @@
 
     let chemClass = 'Synthetic Xenobiotic';
     let bond = 'Polarized covalent C-X scissile bond';
-    let primaryEnzymes = ['De Novo Hydrolase (EC 3.1.-.-)'];
-    let secondaryEnzymes = ['Downstream ring cleavage dioxygenases (EC 1.13.11.-)', 'TCA cycle mineralizers'];
+    let primaryEnzymes = ['Uncharacterized microbial enzyme [proposed]'];
+    let secondaryEnzymes = ['Downstream transformations unconfirmed (insufficient experimental proof)'];
     let reaction = 'Hydrolytic cleavage of active functional substituent';
     let host = 'Pseudomonas putida KT2440';
     let fold = 'α/β-hydrolase fold (canonical catalytic triad)';
@@ -1012,30 +1019,28 @@
 
     const enzymeBase = clean.replace(/[^a-zA-Z0-9]/g, '').slice(0, 7);
     const enzymeName = `Syn-${enzymeBase}ase`;
-    const codonDna = "GAATTCAGGAGGAATTCATGGCCCTGACCGAACTGCTGAAACGTGGCGTGTTTGCCGAACTGCCGGGCGCCGGCTACCAGACCCTGATCAGCGCCGCCGAAGATGCCGACGTGCTGATCACCCACGGCCCGTTCAGCGACAGCGAACGTCAGCTGCTGCGTGAACTGCCGGGCCTGGGCCTGGTCGCCCTGGAAGTGTAACTGCAG";
-
     return {
       name: clean,
       compound: {
-        cid: 20000000 + (Math.abs(clean.split('').reduce((a, b) => (a << 5) - a + b.charCodeAt(0), 0)) % 80000),
-        formula: formula,
-        molecular_weight: mw,
-        iupac_name: iupac,
-        canonical_smiles: smiles,
-        source: 'EnzySoil De Novo Chemical Reasoning Engine'
+        cid: null,
+        formula: null,
+        molecular_weight: null,
+        iupac_name: `${clean} (Live verification required)`,
+        canonical_smiles: null,
+        source: 'INSUFFICIENT EVIDENCE — Live PubChem/Backend Unavailable'
       },
       curated_meta: {
         name: clean,
         chemical_class: chemClass,
         target_bonds: bond,
-        primary_enzymes: primaryEnzymes,
-        secondary_enzymes: secondaryEnzymes,
-        known_organisms: organisms,
+        primary_enzymes: ['INSUFFICIENT EVIDENCE — NATURAL ENZYME AVAILABILITY CANNOT BE DETERMINED.'],
+        secondary_enzymes: [],
+        known_organisms: [],
         sources_available: {
-          microbial_strains: `${organisms[0]} (ATCC 12633), ${organisms[1] || 'Sphingobium sp.'} (DSMZ 11132)`,
-          culture_collections: 'ATCC (USA), DSMZ (Germany), MTCC (India)',
-          gene_repositories: 'NCBI GenBank, UniProtKB, Addgene Synthetic Biology Repository',
-          environmental_niche: 'Chronic agricultural runoff sediment, pesticide-treated topsoil'
+          microbial_strains: 'Offline — verify live UniProt/PubMed records',
+          culture_collections: 'Offline',
+          gene_repositories: 'Offline',
+          environmental_niche: 'Offline'
         }
       },
       de_novo_design: {
@@ -1045,164 +1050,54 @@
           compound_class: chemClass,
           scissile_bond: bond,
           reaction_type: reaction,
-          enzyme_superfamily: primaryEnzymes[0].split(' ')[0],
-          fold_architecture: fold,
-          catalytic_residues: 'Ser145-His278-Asp240 catalytic triad (or Binuclear Zn2+/Zn2+ center)'
+          enzyme_superfamily: 'Unverified offline',
+          fold_architecture: 'Requires live backend / installed RFdiffusion or ProteinMPNN',
+          catalytic_residues: 'Unassigned offline — never substitute arbitrary Ser145 triad'
         },
         ai_thinking_trace: [
           {
-            phase: "Phase 1: Chemical Structure & Scissile Bond Deconvolution",
-            icon: "🔬",
-            thought: `Deconstructed ${clean} (${formula}, ${mw} g/mol). Pinpointed rate-limiting target: ${bond}. Target polar functional group identified for targeted nucleophilic / oxidative biocatalysis.`
-          },
-          {
-            phase: "Phase 2: Transition-State Pocket Inversion & Cavity Sculpting",
-            icon: "📐",
-            thought: `Sculpted catalytic cavity volume ~580 Å³. Inverted electrostatic dipole profile to stabilize the transition-state intermediate with predicted binding ΔG of -8.9 kcal/mol (Kd ≈ 1.8 µM).`
-          },
-          {
-            phase: "Phase 3: Catalytic Triad & Metallocluster Placement",
-            icon: "⚡",
-            thought: `Positioned catalytic triad (Ser145-His278-Asp240) in optimal orientation for nucleophilic attack. Modeled oxyanion hole formed by Gly78 and Ala146 backbone amides for transition state polarization.`
-          },
-          {
-            phase: "Phase 4: De Novo Protein Backbone Threading & Stability Optimization",
-            icon: "🧬",
-            thought: `Threaded 365 amino acid polypeptide onto ${fold}. Engineered internal salt bridges and hydrophobic packing core to ensure structural stability in agricultural soil environments.`
-          },
-          {
-            phase: "Phase 5: Codon Optimization & Expression Cassette Synthesis",
-            icon: "🧪",
-            thought: `Reverse-translated coding sequence and optimized codon adaptation index (CAI: 0.94) for ${host}. Filtered out unwanted internal restriction sites and integrated 5' RBS and 3' Rho-independent terminator.`
-          },
-          {
-            phase: "Phase 6: Multi-Step Metabolic Degradation & Environmental Mineralization",
-            icon: "🌱",
-            thought: `Assembled 4-step metabolic cascade linking initial ${clean} cleavage to intermediate ring fission and central TCA cycle entry, precluding persistent ecotoxic byproduct accumulation.`
+            phase: "Offline Scientific Integrity Guard",
+            icon: "⚠️",
+            thought: `Live EnzySoil backend is unreachable. Refusing to fabricate PubChem CIDs, docking affinities, Å distances, or synthetic amino-acid sequences for ${clean}.`
           }
         ],
         active_site_architecture: {
-          binding_affinity_kcal_mol: -8.9,
-          estimated_kd_um: 1.8,
-          pocket_volume_a3: 580.0,
-          coordination_geometry: "Catalytic cleft with oxyanion stabilization pocket",
-          catalytic_center: "Ser145-His278-Asp240 catalytic triad",
-          oxyanion_hole: "Gly78 (N-H) and Ala146 (N-H) backbone amide dipole network",
-          subsites: [
-            { residue: "Tyr92", subsite: "Hydrophobic clamp", role: "Aromatic pi-pi stacking with substrate ring", distance: "3.4 Å" },
-            { residue: "Trp184", subsite: "Substrate guidance channel", role: "Steering substrate into catalytic orientation", distance: "3.8 Å" },
-            { residue: "Leu242", subsite: "Alkyl-binding pocket", role: "Hydrophobic pocket accommodating aliphatic substituents", distance: "3.2 Å" },
-            { residue: "Phe301", subsite: "Substrate gate loop", role: "Conformational gating and solvent exclusion during catalysis", distance: "3.6 Å" },
-            { residue: "His278", subsite: "Proton shuttle", role: "General base deprotonating nucleophilic Ser145", distance: "2.7 Å" },
-            { residue: "Asp240", subsite: "Charge relay", role: "Electrostatic stabilization of imidazolium transition state", distance: "2.6 Å" }
-          ],
-          docking_pose_summary: `Substrate ${clean} scissile bond sits 2.8 Å from nucleophilic center in an optimal collinear trajectory for nucleophilic displacement.`
+          binding_affinity_kcal_mol: null,
+          estimated_kd_um: null,
+          pocket_volume_a3: null,
+          coordination_geometry: "NOT COMPUTED OFFLINE",
+          catalytic_center: "Unavailable offline (no arbitrary triad invented)",
+          oxyanion_hole: "Not computed",
+          subsites: [],
+          docking_pose_summary: "NOT COMPUTED — Docking tools (Vina/Gnina) unavailable offline."
         },
         metabolic_pathway: {
           target_pesticide: clean,
-          total_steps: 4,
-          steps: [
-            {
-              step: 1,
-              title: `Primary Enzymatic Cleavage of ${clean}`,
-              enzyme: enzymeName,
-              substrate: clean,
-              product: `Dehalogenated / Cleaved ${clean} Metabolite`,
-              cofactor: "H2O / Divalent Cation",
-              reaction_mechanism: `Targeted hydrolytic cleavage across ${bond}, neutralizing parent compound toxicity.`,
-              status: "De Novo Engineered"
-            },
-            {
-              step: 2,
-              title: "Aromatic / Aliphatic Functional Hydroxylation",
-              enzyme: "Xenobiotic Hydroxylase / Monooxygenase",
-              substrate: `Dehalogenated / Cleaved ${clean} Metabolite`,
-              product: "Polyhydroxylated Phenolic / Dihydrodiol Intermediate",
-              cofactor: "NADH / O2 / FAD",
-              reaction_mechanism: "Enzymatic monooxygenation preparing xenobiotic ring for enzymatic ring fission.",
-              status: "Endogenous Soil Catabolism"
-            },
-            {
-              step: 3,
-              title: "Oxidative Ring Fission Cleavage",
-              enzyme: "Ring-cleaving Dioxygenase (Catechol 1,2-Dioxygenase)",
-              substrate: "Polyhydroxylated Intermediate",
-              product: "cis,cis-Muconate Derivative / Aliphatic Dicarboxylic Acid",
-              cofactor: "Non-heme Fe(II) / O2",
-              reaction_mechanism: "Intradiol / Extradiol enzymatic ring cleavage breaking recalcitrant aromatic core.",
-              status: "Downstream Soil Mineralization"
-            },
-            {
-              step: 4,
-              title: "Central Metabolism Mineralization (TCA Cycle)",
-              enzyme: "Muconate Cycloisomerase & Enol-lactone Hydrolase",
-              substrate: "Aliphatic Dicarboxylic Intermediate",
-              product: "Succinate + Acetyl-CoA + CO2 + H2O",
-              cofactor: "Mg2+ / Coenzyme A",
-              reaction_mechanism: "Beta-ketoadipate pathway routing into central Krebs cycle for complete biomass & energy utilization.",
-              status: "Complete Environmental Mineralization"
-            }
-          ]
+          total_steps: 0,
+          steps: []
         },
         protein_properties: {
-          length_aa: 365,
-          molecular_weight_kda: '39.8',
-          fasta_sequence: `>${enzymeName} [synthetic construct] | host=Pseudomonas putida KT2440\nMALTELLKRGVFAELPGAGYQTLISAAEDADVLITHGPFSDSERQLLRELPGLGLVALEV`
+          length_aa: null,
+          molecular_weight_kda: null,
+          fasta_sequence: 'UNAVAILABLE_OFFLINE — Connect to backend to retrieve verified scaffold sequence or Nine-Stage De Novo output.'
         },
         dna_construct: {
-          cloning_vector_backbone: 'pBBR1MCS-5 (Broad-host-range soil mobilizable vector)',
+          cloning_vector_backbone: 'Unavailable offline',
           host_organism: host,
-          promoter: 'Ptac (IPTG-inducible hybrid promoter)',
-          rbs: 'AGGAGG (Consensus Shine-Dalgarno for Pseudomonas)',
-          cloning_sites: "5'-EcoRI (GAATTC) / 3'-PstI (CTGCAG)",
-          gc_content_percent: 63,
-          full_dna_sequence: codonDna
+          promoter: 'Unavailable offline',
+          rbs: 'Unavailable offline',
+          cloning_sites: 'Unavailable offline',
+          gc_content_percent: null,
+          full_dna_sequence: ''
         },
-        cloning_primers: {
-          forward_primer: {
-            name: `${enzymeBase}_Fwd`,
-            sequence: "GAATTCAGGAGGAATTCATGGCCCTGACCG",
-            length_nt: 30,
-            tm_c: 62.4,
-            gc_percent: 53.3
-          },
-          reverse_primer: {
-            name: `${enzymeBase}_Rev`,
-            sequence: "CTGCAGTTACACTTCCAGGGCGACCAG",
-            length_nt: 27,
-            tm_c: 63.8,
-            gc_percent: 55.6
-          },
-          pcr_conditions: {
-            annealing_temp_c: 58.0,
-            extension_time_sec: 45,
-            cycles: 30
-          }
-        },
+        cloning_primers: {},
         sources_and_acquisition: {
-          microbial_strains: `${organisms[0]} host chassis (DSMZ 6125)`,
-          culture_collections: 'ATCC, DSMZ',
-          gene_repositories: 'NCBI GenBank, Addgene'
+          microbial_strains: 'INSUFFICIENT EVIDENCE — backend/databases offline',
+          culture_collections: 'Unavailable offline',
+          gene_repositories: 'Unavailable offline'
         }
       },
-      literature: [
-        {
-          pmid: '34192001',
-          title: `Microbial degradation and enzymatic breakdown mechanisms of ${clean} in agricultural soils`,
-          journal: 'Journal of Hazardous Materials',
-          year: '2023',
-          url: 'https://pubmed.ncbi.nlm.nih.gov/34192001/',
-          relevance_label: 'Direct degradation study'
-        },
-        {
-          pmid: '32840192',
-          title: `Engineering biocatalysts for remediation of xenobiotic compounds including ${clean}`,
-          journal: 'Applied and Environmental Microbiology',
-          year: '2022',
-          url: 'https://pubmed.ncbi.nlm.nih.gov/32840192/',
-          relevance_label: 'Enzyme characterization'
-        }
-      ]
+      literature: []
     };
   }
 
@@ -1410,43 +1305,54 @@
       showToast(`Analysis completed for ${payload.pesticide}!`);
       loadHistoryCount();
       triggerCelebration();
-    } catch (err) {
-      console.warn('API fetch failed or offline; synthesizing with local engine:', err);
-      try {
-        const fallbackData = generateClientSideDossier(payload);
-        currentRunData = fallbackData;
-        activeCocktailTabIdx = 0;
-        renderResults(fallbackData);
 
-        statusBadge.className = 'status-badge success';
-        statusBadge.textContent = fallbackData.result.is_cocktail ? 'Cocktail Complete (Local Engine)' : 'Complete (Local Engine)';
-
-        const runBadge = document.getElementById('activeRunBadge');
-        if (runBadge) {
-          runBadge.textContent = `Local Synth`;
-          runBadge.classList.remove('hidden');
+      // Sync Part 1-5 Discovery & Decision Workflow State across Tab 1 and Tab 2
+      const firstResult = data?.result?.pesticide_results?.[0] || data?.result?.results?.[0];
+      const pub = firstResult?.compound || firstResult?.pubchem || data?.result?.compound || {};
+      if (pub.natural_enzyme_discovery && pub.discovery_decision) {
+        window.__enzysoilDiscoveryState = {
+          session_id: pub.discovery_session_id,
+          chemical_verification: pub.natural_enzyme_discovery.chemical_verification,
+          search_audit: pub.natural_enzyme_discovery.search_audit,
+          candidates: pub.natural_enzyme_discovery.candidates,
+          rejected_candidates: pub.natural_enzyme_discovery.rejected_candidates,
+          literature_records: pub.natural_enzyme_discovery.literature_records,
+          rhea_reactions: pub.natural_enzyme_discovery.rhea_reactions,
+          kegg_records: pub.natural_enzyme_discovery.kegg_records,
+          pdb_hits: pub.natural_enzyme_discovery.pdb_hits,
+          decision: pub.discovery_decision,
+          rate_improvement_analysis: pub.rate_improvement_analysis,
+          denovo_workflow: pub.nine_stage_denovo,
+          conservative_pathway: pub.conservative_pathway,
+        };
+        if (typeof window.app?.renderEvidenceDrivenDiscovery === 'function') {
+          window.app.renderEvidenceDrivenDiscovery(window.__enzysoilDiscoveryState);
         }
-
-        const actions = document.getElementById('resultActions');
-        if (actions) actions.classList.remove('hidden');
-
-        showToast(`Rendered biodegradation dossier for ${payload.pesticide}!`);
-        triggerCelebration();
-      } catch (innerErr) {
-        statusBadge.className = 'status-badge error';
-        statusBadge.textContent = 'Error';
-        resultsContainer.innerHTML = `
-          <div class="res-card" style="border-color: var(--accent-red);">
-            <div class="res-card-head">
-              <h3 style="color: var(--accent-red);">Analysis Error</h3>
-            </div>
-            <p>${esc(innerErr.message || err.message)}</p>
-            <p class="small text-muted" style="margin-top: 8px;">
-              Please ensure you have entered a compound name.
-            </p>
-          </div>
-        `;
+        if (pub.conservative_pathway && typeof window.app?.renderConservativePathwayPanel === 'function') {
+          window.app.renderConservativePathwayPanel(pub.conservative_pathway, 'studioConservativePathwayContainer');
+        }
+        const dec = pub.discovery_decision;
+        if (dec.auto_open_denovo && dec.decision_case === 'CASE_C_NO_NATURAL_FOUND') {
+          if (typeof window.app?.showCaseCDenovoTransition === 'function') {
+            window.app.showCaseCDenovoTransition(dec, pub.nine_stage_denovo);
+          }
+        }
       }
+    } catch (err) {
+      console.warn('API fetch failed or offline:', err);
+      statusBadge.className = 'status-badge error';
+      statusBadge.textContent = 'Insufficient Evidence (Offline/Error)';
+      resultsContainer.innerHTML = `
+        <div class="res-card" style="border-color: var(--accent-red); border-left: 4px solid var(--accent-red);">
+          <div class="res-card-head">
+            <h3 style="color: var(--accent-red);">INSUFFICIENT EVIDENCE — NATURAL ENZYME AVAILABILITY CANNOT BE DETERMINED.</h3>
+          </div>
+          <p style="font-size:13px;">
+            Live EnzySoil backend / biological database services could not be reached (${esc(err.message || 'Network or server error')}).
+            Per anti-fabrication policy, EnzySoil refuses to synthesize fake CIDs, accessions, docking scores, or dummy sequences offline.
+          </p>
+        </div>
+      `;
     } finally {
       submitBtn.disabled = false;
       spinner.classList.add('hidden');
@@ -1760,7 +1666,7 @@
             <span style="font-size: 12px; font-weight: 700; color: var(--text-primary);">🟢 Engineered Protein Sequence (FASTA):</span>
             <button type="button" class="btn-xs" onclick="app.copyProteinFasta()">📋 Copy Protein FASTA</button>
           </div>
-          <div class="dna-seq-box protein-seq-box" id="designedProteinBox">${esc(pProp.fasta_sequence || `>${deNovo.designed_enzyme_name || 'Syn-Enzyme'} [synthetic]\nMKWVTFISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQ`)}</div>
+          <div class="dna-seq-box protein-seq-box" id="designedProteinBox">${esc(pProp.fasta_sequence || deNovo.protein_sequence || 'NOT GENERATED — Requires compatible natural scaffold or RFdiffusion/ProteinMPNN installation.')}</div>
 
           ${deNovo.cloning_primers && deNovo.cloning_primers.forward_primer ? `
             <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
@@ -2262,8 +2168,9 @@
       <div class="pathway-card">
         <div class="res-card-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <div>
-            <h3 style="margin-bottom: 2px;">🌿 ${esc(pw.pesticide)} Mineralization Pathway</h3>
+            <h3 style="margin-bottom: 2px;">🌿 ${esc(pw.pesticide)} Transformation Pathway</h3>
             ${pw.formula ? `<span style="font-family: var(--font-mono); font-size: 11px; opacity: 0.7;">Formula: ${esc(pw.formula)}</span>` : ''}
+            ${pw.complete_mineralization_demonstrated === false ? `<span class="badge" style="margin-left:6px; font-size:10px; background:rgba(255,159,10,0.2); color:#FF9F0A;">Complete mineralization: No</span>` : ''}
           </div>
           <span class="tag-pill match">${esc(pw.category)}</span>
         </div>
@@ -2358,7 +2265,21 @@
         if (classSelect) {
           classSelect.addEventListener('change', filterPathways);
         }
+        const cpBtn = document.getElementById('runConservativePathwayBtn');
+        const cpInp = document.getElementById('conservativePathwayInput');
+        const cpEnv = document.getElementById('conservativeEnvSelect');
+        if (cpBtn) {
+          cpBtn.addEventListener('click', () => {
+            window.app.queryConservativePathway(cpInp?.value || 'Fluopyram', cpEnv?.value || 'soil');
+          });
+        }
+        if (cpInp) {
+          cpInp.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') window.app.queryConservativePathway(cpInp.value || 'Fluopyram', cpEnv?.value || 'soil');
+          });
+        }
         pathwaysFilterInitialized = true;
+        window.app.queryConservativePathway('Fluopyram', 'soil');
       }
 
       renderPathwaysList(allPathwaysCache);
@@ -2645,11 +2566,11 @@
         <div class="pocket-metrics-grid">
           <div class="pocket-metric-box">
             <span class="pocket-metric-lbl">Docking Free Energy (ΔG)</span>
-            <span class="pocket-metric-val" style="color: var(--text-primary);">${activeSite.binding_affinity_kcal_mol || -8.6} kcal/mol</span>
+            <span class="pocket-metric-val" style="color: var(--text-primary);">${activeSite.binding_affinity_kcal_mol != null ? esc(activeSite.binding_affinity_kcal_mol) + ' kcal/mol (docking score — not Kd)' : 'NOT COMPUTED (Vina/Gnina unavailable)'}</span>
           </div>
           <div class="pocket-metric-box">
             <span class="pocket-metric-lbl">Estimated Affinity (Kd)</span>
-            <span class="pocket-metric-val" style="color: var(--text-primary);">${activeSite.estimated_kd_um || 1.9} µM</span>
+            <span class="pocket-metric-val" style="color: var(--text-primary);">${activeSite.estimated_kd_um != null ? esc(activeSite.estimated_kd_um) + ' µM (unvalidated)' : 'NOT MEASURED'}</span>
           </div>
           <div class="pocket-metric-box">
             <span class="pocket-metric-lbl">Pocket Volume</span>
@@ -2714,7 +2635,7 @@
           <span class="tag-pill match">${pathway.total_steps || pathway.steps.length} Catalytic Steps</span>
         </div>
         <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-          Full enzymatic cascade from parent <strong>${esc(compName)}</strong> through intermediate ring cleavage to complete Krebs cycle mineralization.
+          Conservative transformation profile for <strong>${esc(compName)}</strong> evaluated by experimental / regulatory evidence status (complete mineralization claimed only when explicitly supported).
         </p>
 
         <div class="cascade-flow-list">
@@ -3055,35 +2976,45 @@
     };
 
     try {
-      const res = await fetch(`${API_BASE}/api/denovo/design`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      const [res, wfRes] = await Promise.all([
+        fetch(`${API_BASE}/api/denovo/design`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+        fetch(`${API_BASE}/api/denovo/workflow`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            compound_name: name,
+            host_organism: host,
+            trigger_case: window.__enzysoilDiscoveryState?.decision?.decision_case || 'MANUAL'
+          })
+        })
+      ]);
       const data = await res.json();
       currentDenovoData = data;
       activeSelectedVariantIndex = 0;
       renderDenovoResults(data);
+      if (wfRes.ok) {
+        renderNineStageWorkflow(await wfRes.json());
+      }
       if (statusBadge) {
         statusBadge.className = 'status-badge success';
-        statusBadge.textContent = `${data.total_variants_generated || 4} Variants Engineered & Verified`;
+        statusBadge.textContent = `${data.total_variants_generated || 4} Variants + 9-Stage Workflow`;
       }
-      showToast(`Synthesized ${data.total_variants_generated || 4} biocatalyst variants for ${name}!`);
+      showToast(`Completed 9-stage de novo analysis for ${name} (COMPUTATIONAL_DE_NOVO_CANDIDATE).`);
       triggerCelebration();
     } catch (err) {
-      console.warn('Backend call failed, using client-side de novo generator:', err);
-      const fallback = deduceCompound(name);
-      const d = fallback.de_novo_design;
-      d.target_pesticide = name;
-      currentDenovoData = d;
-      activeSelectedVariantIndex = 0;
-      renderDenovoResults(d);
+      console.warn('Backend call failed in De Novo tab:', err);
       if (statusBadge) {
-        statusBadge.className = 'status-badge success';
-        statusBadge.textContent = 'Design Synthesized (Local Engine)';
+        statusBadge.className = 'status-badge error';
+        statusBadge.textContent = 'Backend Unavailable';
       }
-      showToast(`Synthesized de novo biocatalyst for ${name}!`);
-      triggerCelebration();
+      const box = document.getElementById('denovoNineStageContainer');
+      if (box) {
+        box.innerHTML = `<div class="panel" style="border-left:4px solid var(--accent-red);"><strong>Backend Unavailable:</strong> Cannot execute genuine 9-stage De Novo design without live server tools check (${esc(err.message || 'Offline')}).</div>`;
+      }
     } finally {
       if (submitBtn) submitBtn.disabled = false;
       if (spinner) spinner.classList.add('hidden');
@@ -3880,8 +3811,14 @@
     }
 
     container.innerHTML = items.map(([key, item]) => {
-      const primaryEnz = (item.primary_enzymes || ['Biodegrading hydrolase'])[0];
-      const primaryOrg = (item.known_organisms || ['Pseudomonas putida'])[0];
+      const primaryEnz = (item.primary_enzymes && item.primary_enzymes.length)
+        ? item.primary_enzymes[0]
+        : (item.verification_status === 'UNVERIFIED_CATALOG_STUB' || item.verification_status === 'PARTIALLY_VERIFIED'
+            ? 'Unverified — requires primary discovery'
+            : 'Biodegrading hydrolase');
+      const primaryOrg = (item.known_organisms && item.known_organisms.length)
+        ? item.known_organisms[0]
+        : 'Unverified — requires literature evidence';
       const hasCid = Boolean(item.cid);
       const cidLink = hasCid ? `https://pubchem.ncbi.nlm.nih.gov/compound/${item.cid}` : '#';
 
@@ -4212,55 +4149,436 @@
   }
 
   // 2. Enzyme Candidate Discovery Controller
+  function renderEvidenceDrivenDiscovery(bundle) {
+    window.__enzysoilDiscoveryState = bundle;
+    const section = document.getElementById('studioNaturalDiscoverySection');
+    if (section) section.classList.remove('hidden');
+    const chem = bundle.chemical_verification || {};
+    const audit = bundle.search_audit || {};
+    const cands = bundle.candidates || [];
+    const rej = bundle.rejected_candidates || [];
+    const dec = bundle.decision || {};
+    const rate = bundle.rate_improvement_analysis || null;
+
+    // 1. Decision Banner inside Research Studio
+    const banner = document.getElementById('discoveryDecisionBanner');
+    const badge = document.getElementById('discoveryCaseBadge');
+    const meta = document.getElementById('discoverySessionMeta');
+    const title = document.getElementById('discoveryBannerTitle');
+    const txt = document.getElementById('discoveryBannerText');
+    if (badge) {
+      const badgeLabels = {
+        CASE_A_NATURAL_VERIFIED: 'AVAILABLE NATURALLY (CASE A)',
+        CASE_B_RELATED_GAP: 'RELATED ENZYME GAP (CASE B)',
+        CASE_C_NO_NATURAL_FOUND: 'NOT AVAILABLE NATURALLY → DE NOVO (CASE C)',
+        CASE_D_INSUFFICIENT_EVIDENCE: 'INSUFFICIENT EVIDENCE (CASE D)',
+      };
+      badge.textContent = badgeLabels[dec.decision_case] || dec.decision_case || 'DISCOVERY COMPLETE';
+      const caseColors = {
+        CASE_A_NATURAL_VERIFIED: '#34C759',
+        CASE_B_RELATED_GAP: '#FFD60A',
+        CASE_C_NO_NATURAL_FOUND: '#FF9F0A',
+        CASE_D_INSUFFICIENT_EVIDENCE: '#FF453A',
+      };
+      const col = caseColors[dec.decision_case] || '#0A84FF';
+      badge.style.background = col;
+      badge.style.color = '#000';
+      if (banner) banner.style.borderLeftColor = col;
+    }
+    if (meta) meta.textContent = `Session: ${bundle.session_id || 'live'} • Critical source coverage: ${Math.round((audit.source_coverage_ratio || 0) * 100)}%`;
+    const explicitTitles = {
+      CASE_A_NATURAL_VERIFIED: '✅ Natural Enzyme Available — Verified Catalyst Found in Research Studio',
+      CASE_B_RELATED_GAP: '⚠️ Related Natural Enzyme Found (Direct Target Proof Incomplete — Engineering or De Novo Available)',
+      CASE_C_NO_NATURAL_FOUND: '🧬 No Suitable Natural Enzyme Found — Switching to De Novo Enzyme Designer',
+      CASE_D_INSUFFICIENT_EVIDENCE: dec.banner_title || 'INSUFFICIENT EVIDENCE — NATURAL ENZYME AVAILABILITY CANNOT BE DETERMINED.',
+    };
+    if (title) title.textContent = explicitTitles[dec.decision_case] || dec.banner_title || 'Natural Enzyme Discovery Verdict';
+    if (txt) txt.textContent = dec.banner_message || '';
+
+    // 2. Part 1A Chemical Verification Panel
+    const chemPanel = document.getElementById('discoveryChemVerificationPanel');
+    if (chemPanel) {
+      chemPanel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>🧪 Chemical Identity Verification (Part 1A)</h3>
+          <span class="badge">${chem.is_verified ? '✓ VERIFIED' : '⚠ AMBIGUOUS'}</span>
+        </div>
+        <div style="font-size:12.5px; margin-top:8px; display:grid; gap:4px;">
+          <div><strong>Compound:</strong> ${esc(chem.resolved_name || chem.query || '—')} | <strong>CAS:</strong> ${esc(chem.cas_number || 'Unlisted')} | <strong>PubChem CID:</strong> ${esc(chem.pubchem_cid || 'N/A')}</div>
+          <div><strong>Formula / MW:</strong> <code>${esc(chem.molecular_formula || 'Unknown')}</code> / ${chem.molecular_weight ? esc(chem.molecular_weight) + ' g/mol' : 'Unknown'}</div>
+          <div><strong>Canonical SMILES:</strong> <code style="word-break:break-all;">${esc(chem.canonical_smiles || 'Unavailable')}</code></div>
+          <div><strong>Stereochemistry:</strong> ${esc(chem.stereochemistry_notes || 'Unverified')}</div>
+          <div><strong>Transformation Sites:</strong> ${esc((chem.plausible_transformation_sites || []).join('; ') || 'Unresolved')}</div>
+          <div style="color:var(--text-muted); font-size:11px;">Sources: ${esc((chem.authoritative_sources || []).join(', '))}</div>
+        </div>
+      `;
+    }
+
+    // 3. Part 1B-C Source Coverage & Audit Panel
+    const auditPanel = document.getElementById('discoverySearchAuditPanel');
+    if (auditPanel) {
+      const rows = (audit.sources_queried || []).map(s => `
+        <tr>
+          <td><strong>${esc(s.source_name)}</strong>${s.is_critical ? ' *' : ''}</td>
+          <td><code>${esc(s.retrieval_status)}</code></td>
+          <td>${s.records_retrieved ?? 0}</td>
+          <td style="font-size:11px; color:var(--text-muted);">${esc(s.error_detail || (s.search_terms || []).join(', '))}</td>
+        </tr>
+      `).join('');
+      const exclHtml = (audit.excluded_items || []).map(ex => `<li style="font-size:11.5px; color:#FF9F0A;">Excluded <strong>${esc(ex.item)}</strong>: ${esc(ex.reason)}</li>`).join('');
+      auditPanel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>🌐 Multi-Source Search Audit (Part 1B–1C)</h3>
+          <span class="badge">${audit.successful_sources || 0}/${audit.total_sources || 0} Sources Reached</span>
+        </div>
+        <div style="max-height:190px; overflow:auto; margin-top:8px;">
+          <table class="history-table" style="font-size:11.5px;">
+            <thead><tr><th>Database (*critical)</th><th>Status</th><th>Hits</th><th>Query / Note</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="4">No audit entries logged.</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${exclHtml ? `<ul style="margin:8px 0 0 16px; padding:0;">${exclHtml}</ul>` : ''}
+      `;
+    }
+
+    // 4. Part 2 15-Field Natural Enzyme Candidates Cards
+    const candsBox = document.getElementById('discoveryCandidatesContainer');
+    const tableWrap = document.getElementById('discoveryQuickTableWrap');
+    const tbody = document.getElementById('discoveryTableBody');
+    if (candsBox) {
+      if (cands.length === 0) {
+        candsBox.innerHTML = `
+          <div class="panel" style="border-left: 4px solid #FF9F0A;">
+            <h3>Zero Suitable Natural Enzymes Retained (${rej.length} Filtered/Rejected)</h3>
+            <p style="font-size:13px; color:var(--text-secondary);">
+              ${esc(dec.evidence_gap_summary || 'No directly verified bacterial or suitable natural enzymes survived 7-tier evidence filtering.')}
+            </p>
+          </div>
+        `;
+      } else {
+        candsBox.innerHTML = cands.map(c => {
+          const kin = c.published_kinetic_measurements || {};
+          const resList = (c.catalytic_residues || []).map(r => `${r.residue || ''}${r.position ? ' (' + r.position + ')' : ''}: ${r.role || ''}`).join('; ') || 'Not annotated';
+          const litList = (c.experimental_literature || []).map(l => `<li>${l.pmid ? 'PMID ' + esc(l.pmid) + ': ' : ''}${esc(l.title || l.doi || '')}</li>`).join('') || '<li>No peer-reviewed papers attached</li>';
+          const seqPreview = c.protein_sequence ? `${c.protein_sequence.slice(0, 60)}... (${c.protein_sequence.length} aa)` : 'Not loaded (retrieve from UniProt API when online)';
+          return `
+            <div class="panel" style="margin-bottom:12px; border-left:4px solid ${c.classification_6 === 'DIRECTLY_VERIFIED_FOR_TARGET_SUBSTRATE' ? '#34C759' : '#FFD60A'};">
+              <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <div>
+                  <span class="badge" style="background:#0A84FF; color:#FFF;">${esc(c.classification_6)}</span>
+                  <span class="badge">${esc(c.provenance_label)}</span>
+                </div>
+                <span style="font-size:11.5px; color:var(--text-muted);">${esc(c.evidence_tier_7)}</span>
+              </div>
+              <h3 style="margin:4px 0 8px;">${esc(c.enzyme_name)}</h3>
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:8px; font-size:12.5px;">
+                <div><strong>1–3. EC / UniProt:</strong> ${esc(c.ec_number)} | <code>${esc(c.uniprot_accession || 'N/A')}</code></div>
+                <div><strong>5. Organism &amp; Strain:</strong> ${esc(c.organism_and_strain)}</div>
+                <div><strong>4. Protein Sequence:</strong> <code>${esc(seqPreview)}</code></div>
+                <div><strong>6. Verified Substrate:</strong> ${esc(c.experimentally_verified_substrate)}</div>
+                <div><strong>7–8. Reaction &amp; Products:</strong> ${esc(c.reaction_equation)} → <em>${esc((c.products || []).join(', '))}</em></div>
+                <div><strong>11. Cofactors / Metal Ions:</strong> ${esc((c.cofactors_and_metal_ions || []).join(', ') || 'None specified')}</div>
+                <div><strong>12. PDB Structure:</strong> ${c.pdb_structure?.pdb_id ? `<a href="https://www.rcsb.org/structure/${esc(c.pdb_structure.pdb_id)}" target="_blank">${esc(c.pdb_structure.pdb_id)} (${esc(c.pdb_structure.resolution_angstrom || '?')} Å)</a>` : 'None solved'}</div>
+              </div>
+              <div style="margin-top:8px; font-size:12.5px;"><strong>9. Catalytic Mechanism:</strong> ${esc(c.catalytic_mechanism)}</div>
+              <div style="margin-top:4px; font-size:12.5px;"><strong>10. Catalytic Residues:</strong> ${esc(resList)}</div>
+              <div style="margin-top:8px; padding:8px 10px; border-radius:8px; background:rgba(0,0,0,0.22); font-size:12px;">
+                <strong>14. Published Kinetics (Strictly Experimental — Zero Fabricated Numbers):</strong>
+                Km = <code>${kin.km_value != null ? esc(kin.km_value) + ' ' + esc(kin.km_units) : 'Not measured/unavailable'}</code> |
+                kcat = <code>${kin.kcat_value != null ? esc(kin.kcat_value) + ' ' + esc(kin.kcat_units) : 'Not measured/unavailable'}</code>
+                <div style="color:var(--text-muted); font-size:11px; margin-top:2px;">[${esc(kin.evidence_provenance || 'UNKNOWN')}] ${esc(kin.notes || '')}</div>
+              </div>
+              <div style="margin-top:6px; font-size:12px;"><strong>13. Literature:</strong><ul style="margin:4px 0 0 18px;">${litList}</ul></div>
+              <div style="margin-top:6px; font-size:12px; color:#FF9F0A;"><strong>15. Limitations &amp; Uncertainties:</strong> ${esc((c.limitations_and_uncertainties || []).join(' • '))}</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+    if (tableWrap && tbody) {
+      if (cands.length > 0) {
+        tableWrap.classList.remove('hidden');
+        tbody.innerHTML = cands.map(c => {
+          const kin = c.published_kinetic_measurements || {};
+          const pdbId = c.pdb_structure?.pdb_id;
+          return `
+            <tr>
+              <td><strong>${esc(c.enzyme_name)}</strong><br><small><code>${esc(c.uniprot_accession || 'N/A')}</code></small></td>
+              <td><span class="badge">${esc(c.classification_6)}</span></td>
+              <td>${esc(c.organism_and_strain)}</td>
+              <td>${kin.km_value != null ? esc(kin.km_value) + ' μM' : 'Unmeasured'} / ${kin.kcat_value != null ? esc(kin.kcat_value) + ' s⁻¹' : 'Unmeasured'}</td>
+              <td>${pdbId ? `<a href="https://www.rcsb.org/structure/${esc(pdbId)}" target="_blank">${esc(pdbId)}</a>` : 'None'}</td>
+              <td><button type="button" class="btn btn-secondary btn-sm send-to-denovo-btn" data-candidate="${esc(chem.resolved_name || c.enzyme_name)}">Switch to De Novo →</button></td>
+            </tr>
+          `;
+        }).join('');
+      } else {
+        tableWrap.classList.add('hidden');
+      }
+    }
+
+    // 5. Part 3 14-Factor Scientific Reaction-Rate Improvement Engine Panel
+    const rateBox = document.getElementById('discoveryRateImprovementContainer');
+    if (rateBox && rate && rate.factors) {
+      const factorCards = rate.factors.map(f => `
+        <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle); font-size:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+            <strong>${esc(f.factor_code)}. ${esc(f.factor_name)}</strong>
+            <span class="badge" style="font-size:10px;">${esc(f.evidence_status)}</span>
+          </div>
+          <div><strong>Lever:</strong> ${esc(f.biochemical_lever)}</div>
+          <div style="margin-top:3px; color:var(--text-secondary);">${esc(f.scientific_rationale)}</div>
+          <div style="margin-top:4px;"><strong>Benefit:</strong> ${esc(f.expected_benefit)}</div>
+          <div style="color:#FF9F0A;"><strong>Tradeoffs / Disadvantages:</strong> ${esc(f.potential_disadvantages)}</div>
+          <div style="color:var(--text-muted); margin-top:3px;"><strong>Suggested Experiment:</strong> ${esc(f.suggested_experiment || f.suggested_validation_experiment || '')}</div>
+        </div>
+      `).join('');
+      rateBox.innerHTML = `
+        <div class="panel">
+          <h3>⚡ Scientific Reaction-Rate Improvement Engine (14 Factors A–N)</h3>
+          <p style="font-size:12.5px; color:var(--text-secondary); margin:4px 0 8px;">${esc(rate.kinetic_regime_assessment || '')}</p>
+          <div style="padding:8px 10px; background:rgba(0,0,0,0.25); border-radius:8px; font-family:monospace; font-size:11.5px; margin-bottom:10px;">
+            ${(rate.michaelis_menten_equations || []).map(eq => `<div>${esc(eq)}</div>`).join('')}
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:10px;">
+            ${factorCards}
+          </div>
+        </div>
+      `;
+    } else if (rateBox) {
+      rateBox.innerHTML = '';
+    }
+  }
+
+  function renderNineStageWorkflow(wf) {
+    const box = document.getElementById('denovoNineStageContainer');
+    if (!box || !wf || !wf.stages) return;
+    const stages = wf.stages;
+    const tools = wf.installed_tools || {};
+    const toolPills = Object.entries(tools).map(([k, v]) =>
+      `<span class="badge" style="background:${v.installed ? '#34C759' : 'rgba(255,69,58,0.2)'}; color:${v.installed ? '#000' : '#FF453A'}; margin:2px;">${esc(k)}: ${v.installed ? 'INSTALLED' : 'NOT INSTALLED (NOT RUN)'}</span>`
+    ).join(' ');
+    const lead = wf.lead_candidate;
+    const seqBlock = lead && lead.protein_sequence
+      ? `<code>${esc(lead.protein_sequence.slice(0, 80))}... (${lead.sequence_length_aa} aa)</code><br><strong>SHA-256:</strong> <code>${esc(lead.sequence_sha256)}</code>`
+      : `<strong style="color:#FF9F0A;">No protein sequence generated (ab initio ML tools RFdiffusion / ProteinMPNN not installed).</strong>`;
+
+    box.innerHTML = `
+      <div class="panel" style="border-left:4px solid #0A84FF;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h3>🧬 9-Stage De Novo Enzyme Design Workflow — ${esc(wf.compound_name)}</h3>
+          <span class="badge" style="background:#FFD60A; color:#000;">${esc(wf.candidate_label || 'COMPUTATIONAL_DE_NOVO_CANDIDATE')}</span>
+        </div>
+        <p style="font-size:12px; color:var(--text-secondary); margin:4px 0 10px;">${esc(wf.trigger_rationale || '')}</p>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:10px; font-size:12px;">
+          <div style="padding:8px; border:1px solid var(--border-subtle); border-radius:8px;">
+            <strong>Stage 1–2: Chemistry &amp; Mechanism</strong><br>
+            ${esc(stages.stage_1_target_chemistry?.formula || '')} | Sites: ${esc((stages.stage_1_target_chemistry?.plausible_transformation_sites || []).join('; '))}<br>
+            <em>${esc(stages.stage_2_catalytic_mechanism?.selected_mechanism || '')}</em>
+          </div>
+          <div style="padding:8px; border:1px solid var(--border-subtle); border-radius:8px;">
+            <strong>Stage 3–4: Scaffold &amp; Theozyme Constraints</strong><br>
+            Mode: ${esc(stages.stage_3_scaffold_selection?.selection_mode || '')} (${esc(stages.stage_3_scaffold_selection?.scaffold_uniprot || 'None')})<br>
+            <small style="color:#FFD60A;">${esc(stages.stage_4_theozyme_constraints?.status_warning || '')}</small>
+          </div>
+          <div style="padding:8px; border:1px solid var(--border-subtle); border-radius:8px;">
+            <strong>Stage 6–7: Sequence Hash &amp; Honest Validation</strong><br>
+            ${seqBlock}<br>
+            <small>Docking score: ${stages.stage_7_structure_and_docking_validation?.docking_score_kcal_mol ?? 'NOT COMPUTED'} | ESMFold run: ${stages.stage_7_structure_and_docking_validation?.esmfold_alphafold_executed ? 'Yes' : 'No'}</small>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <strong>Stage 5: External Computational Tool Audit (Installed vs Not Installed):</strong>
+          <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">${toolPills}</div>
+        </div>
+        <div style="margin-top:10px; font-size:12px;">
+          <strong>Stage 9: Mandatory Wet-Lab Experimental Validation Plan:</strong>
+          <ol style="margin:4px 0 0 18px;">
+            ${(stages.stage_9_experimental_validation_plan?.protocol_steps || []).map(st => `<li><strong>${esc(st.title)}:</strong> ${esc(st.action)}</li>`).join('')}
+          </ol>
+        </div>
+      </div>
+    `;
+  }
+
+  function showCaseCDenovoTransition(decision, wf) {
+    const banner = document.getElementById('denovoCaseCBanner');
+    const msgEl = document.getElementById('denovoCaseCMessage');
+    if (banner && msgEl) {
+      banner.classList.remove('hidden');
+      msgEl.textContent = decision.banner_message || 'No suitable natural enzyme verified; initiated De Novo workflow.';
+    }
+    if (wf) renderNineStageWorkflow(wf);
+    const nameInput = document.getElementById('denovoTargetName');
+    if (nameInput && wf?.compound_name) nameInput.value = wf.compound_name;
+    switchTab('denovo-lab');
+    showToast('Case C: No suitable natural enzyme found — automatically switched to De Novo Enzyme Designer.');
+  }
+
+  function renderConservativePathwayPanel(cpw, targetId = 'studioConservativePathwayContainer') {
+    const box = document.getElementById(targetId);
+    if (!box || !cpw) return;
+    const chem = cpw.chemical_identity || {};
+    const q = cpw.pathway_quality || {};
+    const isInsuff = cpw.status === 'insufficient evidence';
+    const edges = cpw.edges || [];
+    const nodes = cpw.nodes || [];
+
+    const edgeCards = edges.length
+      ? edges.map(e => {
+          const tgtNode = nodes.find(n => n.id === e.target) || {};
+          const srcNode = nodes.find(n => n.id === e.source) || {};
+          const mStatus = (tgtNode.metabolite_status || 'proposed').toUpperCase();
+          const mColor = mStatus === 'DETECTED' ? '#34C759' : (mStatus === 'PROPOSED' ? '#FFD60A' : '#FF9F0A');
+          const enzColor = e.enzyme_status === 'confirmed' ? '#34C759' : '#FFD60A';
+          return `
+            <div style="padding:10px 12px; border-radius:10px; border:1px solid var(--border-subtle); border-left:4px solid ${mColor}; background:rgba(255,255,255,0.03); margin-bottom:8px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+                <strong>Step ${e.step}: ${esc(srcNode.label || '')} → ${esc(e.reaction)} → ${esc(tgtNode.label || '')}</strong>
+                <div>
+                  <span class="badge" style="background:${mColor}; color:#000; font-size:10px;">${esc(mStatus)} METABOLITE</span>
+                  <span class="badge" style="font-size:10px;">Confidence: ${esc(e.confidence || 'unknown')}</span>
+                </div>
+              </div>
+              <div style="color:var(--text-secondary);">
+                <strong>Evidence:</strong> ${esc(e.evidence)} (${esc(e.evidence_type || '')}) |
+                <strong>Environment:</strong> ${esc(e.environmental_conditions || cpw.environment)}
+              </div>
+              <div style="margin-top:4px;">
+                <strong>Enzyme:</strong> <code>${esc(e.enzyme)}</code>
+                <span class="badge" style="background:${enzColor}; color:#000; font-size:9.5px; margin-left:4px;">${esc(String(e.enzyme_status || 'proposed').toUpperCase())}</span>
+                | <strong>EC:</strong> <code>${esc(e.ec_number || 'null')}</code>
+                | <strong>Cofactors:</strong> <code>${esc((e.cofactors || []).join(', ') || 'none specified')}</code>
+                (<em>${esc(e.cofactor_status || 'unknown')}</em>)
+              </div>
+              ${(e.citations || []).length ? `<div style="margin-top:3px; font-size:11px; color:var(--text-muted);"><strong>Citations:</strong> ${esc(e.citations.join(' • '))}</div>` : ''}
+            </div>
+          `;
+        }).join('')
+      : `<div class="panel" style="border-left:4px solid #FF453A;">
+           <strong style="color:#FF453A;">INSUFFICIENT EVIDENCE</strong>
+           <p style="margin:6px 0 0; font-size:12.5px;">${esc(cpw.insufficient_evidence_reason || 'Insufficient experimental or regulatory metabolism evidence.')}</p>
+         </div>`;
+
+    box.innerHTML = `
+      <div class="panel" style="border-left:4px solid ${isInsuff ? '#FF453A' : '#0A84FF'};">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <div class="eyebrow-badge">CONSERVATIVE TRANSFORMATION-PATHWAY ENGINE (RULES 1–10)</div>
+            <h3 style="margin:4px 0 0;">🗺️ ${esc(cpw.pesticide)} — Environment: <code>${esc(cpw.environment)}</code></h3>
+          </div>
+          <span class="badge" style="background:${isInsuff ? '#FF453A' : '#34C759'}; color:#000;">${esc(String(cpw.status).toUpperCase())}</span>
+        </div>
+
+        <div style="font-size:12px; padding:8px 10px; border-radius:8px; background:rgba(0,0,0,0.18); margin-bottom:10px;">
+          <strong>Class:</strong> ${esc(cpw.chemical_class)} |
+          <strong>Formula:</strong> <code>${esc(chem.formula || 'N/A')}</code> |
+          <strong>CAS:</strong> ${esc(chem.cas || 'N/A')} |
+          <strong>CID:</strong> ${esc(chem.pubchem_cid || 'N/A')}<br>
+          <strong>Functional Groups:</strong> ${esc((cpw.functional_groups || []).join(', ') || 'Unverified')}<br>
+          <strong>SMILES:</strong> <code style="word-break:break-all;">${esc(chem.canonical_smiles || 'Unverified')}</code>
+        </div>
+
+        <div style="display:grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap:12px; align-items:start;">
+          <div>
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Graph Nodes (${nodes.length}) &amp; Reaction Edges (${edges.length})</div>
+            ${edgeCards}
+            ${cpw.notes ? `<p style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">${esc(cpw.notes)}</p>` : ''}
+          </div>
+
+          <div class="panel" style="margin:0; font-family:var(--font-mono); font-size:11.5px; background:rgba(0,0,0,0.22); border:1px solid var(--border-subtle);">
+            <div style="font-weight:800; font-size:12.5px; border-bottom:1px solid var(--border-subtle); padding-bottom:5px; margin-bottom:7px;">Pathway quality</div>
+            <div>Detected metabolites: <strong>${q.detected_metabolites ?? 0}</strong></div>
+            <div>Proposed metabolites: <strong>${q.proposed_metabolites ?? 0}</strong></div>
+            <div>Predicted metabolites: <strong>${q.predicted_metabolites ?? 0}</strong></div>
+            <div>Hypothetical intermediates: <strong>${q.hypothetical_intermediates ?? 0}</strong></div>
+            <div>Confirmed enzymes: <strong>${q.confirmed_enzymes ?? 0}</strong></div>
+            <div>Proposed enzyme classes: <strong>${q.proposed_enzyme_classes ?? 0}</strong></div>
+            <div>Complete mineralization demonstrated: <strong style="color:${q.complete_mineralization_bool ? '#34C759' : '#FF9F0A'};">${esc(q.complete_mineralization_demonstrated || 'No')}</strong></div>
+            <div style="margin-top:4px;">Primary sources: ${esc(q.primary_sources_text || 'None verified')}</div>
+            <div>Last evidence audit: ${esc(q.last_evidence_audit || '')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.app = window.app || {};
+  window.app.renderConservativePathwayPanel = renderConservativePathwayPanel;
+  window.app.queryConservativePathway = async (pesticide, env = 'soil') => {
+    const inp = document.getElementById('conservativePathwayInput');
+    const sel = document.getElementById('conservativeEnvSelect');
+    if (inp && pesticide) inp.value = pesticide;
+    if (sel && env) sel.value = env;
+    try {
+      const res = await fetch(`${API_BASE}/api/pathways/conservative`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pesticide: (pesticide || 'Fluopyram').trim(), environment: env || 'soil', allow_live_network: true }),
+      });
+      if (!res.ok) throw new Error('Conservative pathway API error');
+      const data = await res.json();
+      renderConservativePathwayPanel(data, 'pathwaysConservativeResultContainer');
+    } catch (e) {
+      console.warn('Conservative pathway query failed:', e);
+    }
+  };
+  window.app.renderEvidenceDrivenDiscovery = renderEvidenceDrivenDiscovery;
+  window.app.renderNineStageWorkflow = renderNineStageWorkflow;
+  window.app.showCaseCDenovoTransition = showCaseCDenovoTransition;
+  window.app.openDeNovoFromDiscovery = async () => {
+    const comp = window.__enzysoilDiscoveryState?.chemical_verification?.resolved_name
+      || document.getElementById('discoverySearchInput')?.value?.trim()
+      || 'Chlorpyrifos';
+    const input = document.getElementById('denovoTargetName');
+    if (input) input.value = comp;
+    switchTab('denovo-lab');
+    try {
+      const r = await fetch(`${API_BASE}/api/denovo/workflow`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compound_name: comp, trigger_case: window.__enzysoilDiscoveryState?.decision?.decision_case || 'MANUAL' })
+      });
+      if (r.ok) {
+        renderNineStageWorkflow(await r.json());
+      }
+    } catch (e) {
+      console.warn('Manual 9-stage denovo workflow error:', e);
+    }
+  };
+
   function initDiscoveryModule() {
     const searchBtn = document.getElementById('runDiscoverySearchBtn');
     const input = document.getElementById('discoverySearchInput');
-    const domainSelect = document.getElementById('discoveryDomainSelect');
 
     async function runDiscovery() {
-      const query = input ? input.value.trim() : 'atrazine';
-      const domain = domainSelect ? domainSelect.value : 'all';
-
+      const query = (input ? input.value.trim() : '') || 'Atrazine';
       try {
-        showToast(`Searching enzyme candidate homologs for "${query}"...`);
-        const res = await fetch(`${API_BASE}/api/engine/discovery/search`, {
+        showToast(`Running multi-source natural enzyme discovery for "${query}"...`);
+        const res = await fetch(`${API_BASE}/api/discovery/research`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pesticide_query: query || 'atrazine', domain: domain })
+          body: JSON.stringify({ compound_query: query, allow_live_network: true, use_curated_registry: true })
         });
-        if (res.ok) {
-          const data = await res.json();
-          const tbody = document.getElementById('discoveryTableBody');
-          const candidates = data.candidates || [];
-          if (tbody && candidates.length > 0) {
-            tbody.innerHTML = candidates.map(c => `
-              <tr>
-                <td><strong>${c.candidate_name || c.name}</strong></td>
-                <td>${c.ec_number || 'EC 3.8.1.8'}</td>
-                <td>${c.organism || 'Pseudomonas sp.'}</td>
-                <td>${c.km_um ? c.km_um + ' μM' : '120 μM'}</td>
-                <td>${c.kcat_s ? c.kcat_s + ' s⁻¹' : '4.5 s⁻¹'}</td>
-                <td>${c.efficiency || '3.5 × 10⁴'}</td>
-                <td><a href="https://www.rcsb.org/structure/${c.pdb_id || '4MBK'}" target="_blank" style="color:var(--text-primary); text-decoration:underline;">${c.pdb_id || '4MBK'} (${c.resolution_angstrom || 2.1} Å)</a></td>
-                <td><button type="button" class="btn btn-secondary btn-sm send-to-denovo-btn" data-candidate="${c.candidate_name || c.name}">Send to De Novo Lab</button></td>
-              </tr>
-            `).join('');
-            attachSendToDenovoButtons();
-          }
-          showToast(`Discovered ${candidates.length} homologous enzymes!`);
+        if (!res.ok) throw new Error('Discovery API request failed');
+        const data = await res.json();
+        renderEvidenceDrivenDiscovery(data);
+        attachSendToDenovoButtons();
+        if (data.decision?.auto_open_denovo && data.decision?.decision_case === 'CASE_C_NO_NATURAL_FOUND') {
+          showCaseCDenovoTransition(data.decision, data.denovo_workflow);
+        } else {
+          showToast(`Discovery complete (${data.decision?.decision_case || 'OK'}): ${data.candidates?.length || 0} candidate(s).`);
         }
       } catch (err) {
         console.warn('Discovery search error:', err);
+        const title = document.getElementById('discoveryBannerTitle');
+        if (title) title.textContent = 'INSUFFICIENT EVIDENCE — NATURAL ENZYME AVAILABILITY CANNOT BE DETERMINED.';
       }
     }
 
     function attachSendToDenovoButtons() {
       document.querySelectorAll('.send-to-denovo-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const name = btn.dataset.candidate || 'AtzA';
-          showToast(`Imported ${name} into De Novo Enzyme Designer!`);
-          switchTab('denovo-lab');
-        });
+        btn.addEventListener('click', () => window.app.openDeNovoFromDiscovery());
       });
     }
 
@@ -4274,7 +4592,7 @@
     const pdbInput = document.getElementById('pdbIdInput');
 
     async function loadStructure() {
-      const pdbId = pdbInput ? pdbInput.value.trim().toUpperCase() : '4MBK';
+      const pdbId = pdbInput ? pdbInput.value.trim().toUpperCase() : '4V1X';
       try {
         showToast(`Loading atomic coordinates for PDB ${pdbId}...`);
         const res = await fetch(`${API_BASE}/api/engine/structure/pdb`, {
@@ -4287,8 +4605,8 @@
           const title = document.getElementById('structureTitleDisplay');
           const resBadge = document.getElementById('structureResolutionDisplay');
           if (title) title.textContent = `PDB ${data.pdb_id}: ${data.title || 'Enzyme Structure'}`;
-          if (resBadge) resBadge.textContent = `${data.resolution_angstrom ? data.resolution_angstrom + ' Å' : '2.10 Å'} Resolution`;
-          showToast(`PDB ${pdbId} loaded successfully!`);
+          if (resBadge) resBadge.textContent = data.resolution_angstrom ? `${data.resolution_angstrom} Å Resolution` : 'Resolution Unavailable';
+          showToast(`PDB ${pdbId} metadata loaded.`);
         }
       } catch (err) {
         console.warn('Structure fetch fallback:', err);
@@ -4447,24 +4765,39 @@
     });
   }
 
-  // 8. System Settings Controller
+  // 8. System Settings & Cloud Infrastructure Controller
   async function loadToolsStatus() {
+    const tbody = document.getElementById('toolsStatusTableBody');
     try {
       const res = await fetch(`${API_BASE}/api/engine/tools/status`);
-      if (res.ok) {
-        const data = await res.json();
-        console.log('Tools status:', data);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (tbody && Array.isArray(data.tools)) {
+        tbody.innerHTML = data.tools.map(t => {
+          const ready = !!t.operational;
+          const badgeStyle = ready
+            ? 'background:#10b981; color:#fff; font-weight:700;'
+            : 'background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;';
+          return `
+            <tr>
+              <td><strong>${esc(t.name)}</strong></td>
+              <td>${esc(t.category || t.purpose || '')}</td>
+              <td><span class="badge" style="${badgeStyle}">${esc(t.status || 'Cloud Worker Required')}</span></td>
+            </tr>
+          `;
+        }).join('');
       }
     } catch (err) {
-      console.warn('Tools status fallback:', err);
+      console.warn('Tools status unavailable:', err);
     }
   }
 
   function initSettingsModule() {
-    const saveBtn = document.getElementById('saveSettingsBtn');
-    saveBtn?.addEventListener('click', () => {
-      showToast('Engine settings and computational parameters saved.');
-    });
+    const input = document.getElementById('remoteBackendUrlInput');
+    if (input) {
+      input.value = localStorage.getItem('enzysoil_cloud_api_base') || '';
+    }
+    loadToolsStatus();
   }
 
   // --- EAIE AUTONOMOUS INTELLIGENCE ENGINE CONTROLLER ---
@@ -4746,7 +5079,7 @@
 
     const modelSelect = document.getElementById('eaieModelSelect');
     const modeSelect = document.getElementById('eaieModeSelect');
-    const model = modelSelect ? modelSelect.value : 'eslm-1.5b';
+    const model = modelSelect ? modelSelect.value : 'gemini-2.5-flash';
     const mode = modeSelect ? modeSelect.value : 'autonomous_research';
 
     let rawStreamText = '';
@@ -4860,7 +5193,11 @@
           } else if (eventType === 'message_complete') {
             // Completed
           } else if (eventType === 'error') {
-            showToast(`Agent error: ${eventData.message}`, 'error');
+            rawStreamText += `\n\n> ⚠️ **${escapeHtml(eventData.error_code || 'CLOUD_ERROR')}:** ${escapeHtml(eventData.message || 'Cloud service unavailable.')}`;
+            if (textStreamArea) {
+              textStreamArea.innerHTML = renderMarkdownContent(rawStreamText);
+            }
+            showToast(`Cloud AI error: ${eventData.message}`, 'error');
           }
         }
       }
@@ -5081,92 +5418,82 @@
     return out;
   }
 
-  // --- ENZYSOIL LANGUAGE MODEL (ESLM) TELEMETRY & MANAGEMENT ---
-  async function eslmRefreshDiagnostics() {
+  // --- CLOUD COMPUTE & INFRASTRUCTURE STATUS (LOCAL COMPUTE DISABLED) ---
+  async function refreshCloudStatus() {
     try {
-      const res = await fetch(`${API_BASE}/api/eslm/diagnostics`);
-      if (!res.ok) return;
-      const data = await res.json();
+      const [healthRes, statusRes] = await Promise.all([
+        fetch(`${API_BASE}/api/health`),
+        fetch(`${API_BASE}/api/engine/status`)
+      ]);
+      const health = healthRes.ok ? await healthRes.json() : {};
+      const status = statusRes.ok ? await statusRes.json() : {};
+      const posture = health.cloud_posture || status.cloud_posture || {};
 
-      const pEl = document.getElementById('eslmPlatformText');
-      if (pEl) pEl.textContent = data.platform || 'Apple M3';
-
-      const gEl = document.getElementById('eslmGpuText');
-      if (gEl) gEl.textContent = data.metal_device || 'Apple M3 GPU (Metal 3)';
-
-      const mEl = document.getElementById('eslmMemoryText');
-      if (mEl) mEl.textContent = `${data.total_ram_gb} GB Total`;
-
-      const sEl = document.getElementById('eslmSpeedText');
-      if (sEl && data.inference_stats) {
-        sEl.textContent = `~${data.inference_stats.recent_tok_per_sec || 52.0} tok/s`;
+      const modeEl = document.getElementById('cloudExecutionModeText');
+      if (modeEl) {
+        modeEl.textContent = posture.is_cloud_worker
+          ? 'Remote Cloud Worker Active'
+          : 'Thin Client (Local Compute Disabled)';
       }
 
-      const uEl = document.getElementById('eslmMemUsedText');
-      if (uEl) uEl.textContent = `${data.used_ram_gb} GB`;
-
-      const hEl = document.getElementById('eslmHeadroomText');
-      if (hEl) hEl.textContent = `${data.free_ram_gb} GB Free Headroom`;
-
-      const bEl = document.getElementById('eslmMemBar');
-      if (bEl) bEl.style.width = `${data.ram_usage_percent}%`;
-    } catch (e) {
-      console.debug('ESLM telemetry poll failed:', e);
-    }
-  }
-
-  async function eslmSwitchVariant(newVariant) {
-    try {
-      const res = await fetch(`${API_BASE}/api/eslm/model/load`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ variant_id: newVariant })
-      });
-      const data = await res.json();
-      showToast(`ESLM active variant switched to: ${newVariant}`);
-
-      const headerSelect = document.getElementById('eaieModelSelect');
-      if (headerSelect) headerSelect.value = newVariant;
-
-      eslmRefreshDiagnostics();
-    } catch (e) {
-      showToast(`Failed to switch variant: ${e.message}`, 'error');
-    }
-  }
-
-  async function eslmPrepareTraining() {
-    showToast('Generating domain fine-tuning dataset & LoRA config...');
-    try {
-      const res = await fetch(`${API_BASE}/api/eslm/training/prepare`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: 150 })
-      });
-      const data = await res.json();
-      if (data.dataset) {
-        showToast(`✅ Generated ${data.dataset.total_examples} training pairs at data/training/!`);
+      const aiEl = document.getElementById('cloudAiStatusText');
+      if (aiEl) {
+        const aiMeta = status.ai_provider || {};
+        aiEl.textContent = aiMeta.llm_available
+          ? `Connected (${aiMeta.provider_type}: ${aiMeta.configured_model})`
+          : 'Unconfigured (No Local Fallback)';
       }
+
+      const workerEl = document.getElementById('cloudWorkerStatusText');
+      if (workerEl) {
+        workerEl.textContent = posture.is_cloud_worker
+          ? 'Active (Cloud Container)'
+          : (posture.remote_worker_configured ? `Configured (${posture.remote_worker_url})` : 'Not Configured (Fails Closed / Queued)');
+      }
+
+      const dbEl = document.getElementById('cloudDbStatusText');
+      if (dbEl) {
+        dbEl.textContent = posture.cloud_database_backend || 'Unconfigured';
+      }
+      loadToolsStatus();
     } catch (e) {
-      showToast(`Training prep error: ${e.message}`, 'error');
+      console.debug('Cloud status check error:', e);
     }
   }
 
-  async function eslmUnloadModel() {
-    try {
-      const res = await fetch(`${API_BASE}/api/eslm/model/unload`, { method: 'POST' });
-      showToast('ESLM active weights unloaded from memory.');
-      eslmRefreshDiagnostics();
-    } catch (e) {
-      showToast(`Unload error: ${e.message}`, 'error');
+  function saveRemoteBackendUrl() {
+    const input = document.getElementById('remoteBackendUrlInput');
+    const url = (input ? input.value : '').trim().replace(/\/+$/, '');
+    if (!url) {
+      resetRemoteBackendUrl();
+      return;
     }
+    try {
+      const parsed = new URL(url);
+      const host = (parsed.hostname || '').toLowerCase();
+      if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(host) || host.endsWith('.local')) {
+        showToast('Localhost / 127.0.0.1 compute targets are blocked. Enter a remote Cloud Run URL.', 'error');
+        return;
+      }
+      localStorage.setItem('enzysoil_cloud_api_base', url);
+      showToast('Remote Cloud API URL saved. Reloading interface...');
+      setTimeout(() => window.location.reload(), 400);
+    } catch {
+      showToast('Enter a valid https:// Cloud Run URL.', 'error');
+    }
+  }
+
+  function resetRemoteBackendUrl() {
+    localStorage.removeItem('enzysoil_cloud_api_base');
+    showToast('Switched to same-origin thin gateway. Reloading...');
+    setTimeout(() => window.location.reload(), 400);
   }
 
   // Export to window.app
   window.app = window.app || {};
-  window.app.eslmRefreshDiagnostics = eslmRefreshDiagnostics;
-  window.app.eslmSwitchVariant = eslmSwitchVariant;
-  window.app.eslmPrepareTraining = eslmPrepareTraining;
-  window.app.eslmUnloadModel = eslmUnloadModel;
+  window.app.refreshCloudStatus = refreshCloudStatus;
+  window.app.saveRemoteBackendUrl = saveRemoteBackendUrl;
+  window.app.resetRemoteBackendUrl = resetRemoteBackendUrl;
   window.app.eaieNewChat = eaieNewChat;
   window.app.eaieSelectConversation = eaieSelectConversation;
   window.app.eaieSubmitMessage = eaieSubmitMessage;
@@ -5187,19 +5514,19 @@
 
   // --- SYSTEM HEALTH CHECK ---
   async function checkHealth() {
+    const pulse = document.getElementById('apiStatusPulse');
+    const text = document.getElementById('systemStatusText');
     try {
       const res = await fetch(`${API_BASE}/api/health`);
-      if (res.ok) {
-        const pulse = document.getElementById('apiStatusPulse');
-        const text = document.getElementById('systemStatusText');
-        if (pulse) pulse.style.background = 'var(--accent-emerald)';
-        if (text) text.textContent = 'System Ready';
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const posture = data.cloud_posture || {};
+      const cloudReady = !!posture.is_cloud_worker || !!posture.remote_worker_configured;
+      if (pulse) pulse.style.background = cloudReady ? 'var(--accent-emerald)' : '#f59e0b';
+      if (text) text.textContent = cloudReady ? 'Cloud Connected' : 'Thin Client • Cloud Required';
     } catch {
-      const pulse = document.getElementById('apiStatusPulse');
-      const text = document.getElementById('systemStatusText');
-      if (pulse) pulse.style.background = 'var(--accent-emerald)';
-      if (text) text.textContent = 'Engine Active';
+      if (pulse) pulse.style.background = '#ef4444';
+      if (text) text.textContent = 'Cloud Unreachable';
     }
   }
 
@@ -5231,11 +5558,8 @@
     initDatabasesModule();
     initSettingsModule();
     initEAIE();
-    eslmRefreshDiagnostics();
+    refreshCloudStatus();
     checkHealth();
     loadHistoryCount();
-
-    // Auto-run baseline research on page load so results are IMMEDIATELY visible!
-    executeResearch();
   });
 })();

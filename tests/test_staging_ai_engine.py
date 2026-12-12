@@ -5,7 +5,14 @@ Rigorous pre-deployment validation suite for the Staging AI Engine.
 Tests false-information filtering, chemical validation, taxonomic integrity,
 de novo protein design, challenger veto power, and database persistence.
 """
+import sys
+from pathlib import Path
+
 import pytest
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 from app.staging_ai_engine.schemas.evidence import (
     LiteratureEvidenceRecord, NaturalEnzymeCandidate, ChallengerVerdict, EvidenceStatus
 )
@@ -197,12 +204,9 @@ def test_de_novo_protein_design_workflow():
 
     assert len(res.de_novo_designs) == 1
     design = res.de_novo_designs[0]
-
-    assert design.sequence_length == 248
+    assert "FDFVVAVT" not in (design.protein_sequence or "")
     assert design.host_chassis == "Pseudomonas putida"
-    assert design.gc_content_pct >= 58.0
-    assert "forward_biobrick_primer_5to3" in design.cloning_primers
-    assert "reverse_biobrick_primer_5to3" in design.cloning_primers
+    assert any("RFdiffusion" in t for t in (design.tools_unavailable or []))
     assert res.challenger_audit.final_certification == "CERTIFIED"
 
 
@@ -210,25 +214,28 @@ def test_de_novo_protein_design_workflow():
 # 6. Database Persistence Lifecycle Tests
 # ==============================================================================
 
-def test_database_persistence_lifecycle():
-    pm = StagingPersistenceManager()
+def test_database_persistence_lifecycle(tmp_path):
+    from app.cloud_guard import CloudServiceUnavailableError
+
+    # Default persistence fails closed rather than silently writing local SQLite without cloud DB
+    unconfigured_pm = StagingPersistenceManager()
     orchestrator = StagingScientificOrchestrator()
-    
-    # Execute workflow
     record = orchestrator.execute_research_workflow("2,4-D")
     task_id = record.task_id
 
-    # Save
+    with pytest.raises(CloudServiceUnavailableError):
+        unconfigured_pm.save_research_run(record)
+
+    # Isolated temporary test DB succeeds only when explicitly isolated
+    pm = StagingPersistenceManager(db_path=str(tmp_path / "isolated_test.db"), allow_local_sqlite_write=True)
     assert pm.save_research_run(record) is True
 
-    # Retrieve
     retrieved = pm.get_research_run(task_id)
     assert retrieved is not None
     assert retrieved["task_id"] == task_id
     assert retrieved["pesticide"]["compound_name"] == "2,4-D"
     assert len(retrieved["natural_enzymes"]) > 0
 
-    # Clean up
     assert pm.delete_research_run(task_id) is True
     assert pm.get_research_run(task_id) is None
 
@@ -253,4 +260,5 @@ def test_end_to_end_benchmark_compounds(compound_name, expected_class):
     assert len(res.pesticide.scissile_bonds) > 0
     assert len(res.mechanisms) > 0
     assert res.challenger_audit.final_certification in ["CERTIFIED", "CONDITIONALLY_APPROVED"]
-    assert res.provider_info["provider_type"] in ["openai", "anthropic", "rule_based_fallback"]
+    assert res.provider_info["provider_type"] in ["openai", "anthropic", "vertex_ai", "gemini", "cloud_unavailable"]
+    assert res.provider_info["is_rule_based_fallback"] is False

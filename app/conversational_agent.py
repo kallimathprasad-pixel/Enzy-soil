@@ -26,7 +26,17 @@ class ConversationalAgent:
     """Conversational intelligence agent bridging user dialogue with computational enzymology tools."""
 
     def __init__(self):
-        self.variant = os.getenv("ESLM_DEFAULT_VARIANT", "eslm-1.5b")
+        from .cloud_guard import reject_local_model_identifier
+
+        raw_model = (
+            os.getenv("ENZYSOIL_CLOUD_MODEL", "").strip()
+            or os.getenv("GEMINI_MODEL", "").strip()
+            or os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip()
+        )
+        try:
+            self.variant = reject_local_model_identifier(raw_model)
+        except Exception:
+            self.variant = "gemini-2.5-flash"
 
     async def process_message(
         self,
@@ -52,14 +62,15 @@ class ConversationalAgent:
         action_triggered = intent_data.get("action_triggered")
         suggested_actions = intent_data.get("suggested_actions", [])
 
-        # If no specific intent tool trigger was executed, synthesize via ESLM
+        # If no specific intent tool trigger was executed, query remote Cloud AI (never local fallback)
         if not action_triggered and not response_text:
             try:
-                eslm_reply = await self._generate_eslm_reply(msg_text, conv_id, active_context)
-                if eslm_reply:
-                    response_text = eslm_reply
+                cloud_reply = await self._generate_cloud_reply(msg_text, conv_id, active_context)
+                if cloud_reply:
+                    response_text = cloud_reply
             except Exception as exc:
-                logger.warning("ESLM conversational completion error: %s", exc)
+                logger.warning("Cloud conversational completion unavailable: %s", exc)
+                response_text = f"Cloud AI service unavailable: {exc}"
 
         # Save assistant message to persistent DB
         db.save_chat_message(conv_id, "assistant", response_text, {
@@ -146,8 +157,21 @@ class ConversationalAgent:
         }
 
     def _handle_design_intent(self, compound_name: str, context: Dict[str, Any]) -> Dict[str, Any]:
-        """Executes de novo enzyme candidate design and returns structured summary."""
+        """Dispatch de novo design only inside remote cloud workers; block local heavy execution."""
+        from .cloud_guard import is_cloud_worker_runtime
+
         clean_name = compound_name.strip().title()
+        if not is_cloud_worker_runtime():
+            return {
+                "intent": "enzyme_design_cloud_required",
+                "response_text": (
+                    f"Cloud worker required for de novo enzyme design on **{clean_name}**. "
+                    "Local compute execution on this MacBook is disabled; configure "
+                    "`ENZYSOIL_REMOTE_WORKER_URL` to dispatch to Google Cloud Run / Cloud Batch."
+                ),
+                "suggested_actions": ["Configure Cloud Worker URL"],
+            }
+
         host = context.get("host_organism", "Pseudomonas putida")
 
         try:
@@ -311,28 +335,36 @@ class ConversationalAgent:
             ]
         }
 
-    async def _generate_eslm_reply(self, message: str, conversation_id: str, context: Dict[str, Any]) -> Optional[str]:
-        """Generates natural language reply using EnzySoil Language Model (ESLM)."""
+    async def _generate_cloud_reply(self, message: str, conversation_id: str, context: Dict[str, Any]) -> Optional[str]:
+        """Generate conversational reply strictly via remote Cloud AI APIs (no local ESLM/Metal fallback)."""
+        from .cloud_guard import CloudServiceUnavailableError, LocalComputeBlockedError
+        from .cloud_inference import cloud_inference_client
+
+        system_prompt = (
+            "You are EnzySoil Cloud AI, Senior Computational Enzymology and Protein Design Assistant. "
+            "You provide scientifically rigorous, evidence-grounded answers about pesticide biodegradation, "
+            "enzyme kinetics, catalytic residues, point mutations, and soil microbiology. "
+            "Never fabricate sequences or claim experimental activity without wet-lab verification."
+        )
+        messages = [
+            {"role": "user", "content": f"Context: {json.dumps(context)}\nUser inquiry: {message}"}
+        ]
         try:
-            from .eslm.runtime.engine import eslm_inference_engine
-            system_prompt = (
-                "You are EnzySoil Language Model (ESLM), Senior Computational Enzymology and Protein Design Assistant. "
-                "You provide scientifically rigorous, evidence-grounded answers about pesticide biodegradation, "
-                "enzyme kinetics, catalytic residues, point mutations, and soil microbiology. "
-                "Never fabricate sequences or claim experimental activity without wet-lab verification. "
-                "Reference actual PDB structures (1HZY, 4MBK, 1L5X) and M-CSA catalytic roles where applicable."
-            )
-            messages = [
-                {"role": "user", "content": f"Context: {json.dumps(context)}\nUser inquiry: {message}"}
-            ]
-            return await eslm_inference_engine.generate_response(
+            res = await cloud_inference_client.complete_text(
                 messages=messages,
                 system_prompt=system_prompt,
-                variant_id=self.variant
+                model=self.variant,
+                temperature=0.2,
+                max_tokens=1000,
             )
-        except Exception as exc:
-            logger.warning("ESLM inference engine error: %s", exc)
-            return None
+            return res.get("text")
+        except (CloudServiceUnavailableError, LocalComputeBlockedError) as exc:
+            logger.warning("Cloud inference unavailable: %s", exc)
+            raise
+
+    async def _generate_eslm_reply(self, message: str, conversation_id: str, context: Dict[str, Any]) -> Optional[str]:
+        """Deprecated alias forwarding strictly to Cloud AI (local ESLM disabled)."""
+        return await self._generate_cloud_reply(message, conversation_id, context)
 
 conversational_agent = ConversationalAgent()
 

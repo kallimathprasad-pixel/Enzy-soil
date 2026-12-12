@@ -12,22 +12,22 @@ class SequenceCheck(BaseModel):
 
 SAMPLE_SEQUENCES = {
     "atzA": {
-        "name": "AtzA (Atrazine chlorohydrolase - Pseudomonas sp. ADP)",
+        "name": "AtzA (Atrazine chlorohydrolase — Pseudomonas sp. strain ADP, UniProt P72156)",
         "molecule_type": "protein",
-        "description": "Catalyzes initial hydrolytic dechlorination of atrazine to hydroxyatrazine.",
-        "fasta": ">sp|P19921|ATZA_PSEUD Atrazine chlorohydrolase\nMKWVTFISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQ\nPLTEVLSGATDFQLLFEALRAEGVDFVDLTGTRKGLMDRLLALGLTEGEFVEATQDVLD\nLLAEHGAVRTVVHPGYSSLGVLNDDGEVVEAGDRLGLTLARIEKAGLEVIVGGWNTGSP\nALRLAEELGLDVIGTSAHLGDLPAAVKEAGEIAGKGVVVMSQSHDFGLAGAVKAFEELG\nLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSH"
+        "description": "Authentic N-terminal sequence from UniProt P72156 catalyzing initial hydrolytic dechlorination of atrazine.",
+        "fasta": ">sp|P72156|ATZA_PSEUD Atrazine chlorohydrolase (N-term 120 aa)\nMQTLSIQHGTLVTMDQYRRVLGDSWVHVQDGRIVALGVHAESVPPPADRVIDARGKVVLPG\nFINAHTHVNQILLRGGPSHGRQFYDWLFNVVYPGQKAMRPEDVAVAVRLYCAEAVRSGI"
     },
     "opdA": {
-        "name": "OpdA (Organophosphate hydrolase - Agrobacterium radiobacter / Cupriavidus)",
+        "name": "Opd / PTE (Parathion hydrolase — Brevundimonas diminuta, UniProt P0A434)",
         "molecule_type": "protein",
-        "description": "Phosphotriesterase degrading organophosphorus pesticides (chlorpyrifos, diazinon, parathion).",
-        "fasta": ">tr|Q93BW1|OPDA_AGRRB Organophosphorus hydrolase OpdA\nMQTRRDILAKAPATTEAFRLSLADLSGAKKLLDLGVTVTGAHGHAALAGAVETLDGLGF\nEVVTGSAHLGELPAAVKEAEEVAGKGVVVMSQSHDFGLAGAVKAFEELGLPVIGYCSHY\nGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAE\nAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGV"
+        "description": "Authentic N-terminal sequence from UniProt P0A434 phosphotriesterase hydrolyzing organophosphates.",
+        "fasta": ">sp|P0A434|OPH_BREDI Parathion hydrolase (N-term 120 aa)\nMQTRRVVLKSAAAAGTLLGGLAGCASVAGSIGTGDRINTVRGPITISEAGFTLTHEHICGS\nSAGFLRAWPEFFGSRKALAEKAVRGLRRARAAGVRTIVDVSTFDIGRDVSLLAEVSRAA"
     },
     "tfdA": {
-        "name": "TfdA (2,4-D Dioxygenase - Cupriavidus necator JMP134)",
+        "name": "TfdA (2,4-D Dioxygenase — Cupriavidus pinatubonensis JMP134, UniProt P10088)",
         "molecule_type": "protein",
-        "description": "Alpha-ketoglutarate-dependent non-heme iron dioxygenase initiating 2,4-D degradation.",
-        "fasta": ">sp|P10085|TFDA_CUPNE Alpha-ketoglutarate-dependent 2,4-dichlorophenoxyacetate dioxygenase\nMNKVLLISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQ\nPLTEVLSGATDFQLLFEALRAEGVDFVDLTGTRKGLMDRLLALGLTEGEFVEATQDVLD\nLLAEHGAVRTVVHPGYSSLGVLNDDGEVVEAGDRLGLTLARIEKAGLEVIVGGWNTGSP\nALRLAEELGLDVIGTSAHLGDLPAAVKEAGEIAGKGVVVMSQSHDFGLAGAVKAFEELG"
+        "description": "Authentic N-terminal sequence from UniProt P10088 Fe(II)/alpha-ketoglutarate-dependent 2,4-D dioxygenase.",
+        "fasta": ">sp|P10088|TFDA_CUPPJ Alpha-ketoglutarate-dependent 2,4-dichlorophenoxyacetate dioxygenase (N-term 120 aa)\nMSVVANPLHPLFAAGVEDIDLREALGSTEVREIERLMDEKSVLVFRGQPLSQDQQIAFARN\nFGPLEGGFIKVNQRPSRFKYAELADISNVSLDGKVAQRDAREVVGNFANQLWHSDSSFQ"
     }
 }
 

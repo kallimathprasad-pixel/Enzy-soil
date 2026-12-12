@@ -37,7 +37,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "L106A, F272V",
                 "structural_context": "Small substrate-binding subsite wall and leaving group vestibule",
                 "mechanistic_rationale": "Reduces side-chain volume by ~70 Å³ at position 106 and truncates aromatic benzyl ring at 272, relieving steric clash with bulky polychlorinated or branched leaving groups while maintaining stereospecific transition state alignment.",
-                "supporting_evidence": "PDB 1HZY / 2F7D; Raushel et al. (2000) kinetic benchmarks for organophosphate hydrolase engineering.",
+                "supporting_evidence": "PDB 1HZY / 1PTA; Dumas et al. (1989) & Raushel et al. (2000) kinetic benchmarks for organophosphate hydrolase engineering.",
                 "predicted_ddg_kcal_mol": -0.8,
                 "scores": {
                     "substrate_compatibility": 90.0,
@@ -120,20 +120,20 @@ SUPERFAMILY_TEMPLATES = {
         "family_name": "Chlorohydrolase / Amidohydrolase Superfamily (AtzA)",
         "ec_number": "3.8.1.8",
         "uniprot_accession": "P72156",
-        "pdb_id": "6S8T",
+        "pdb_id": "4V1X",
         "organism": "Pseudomonas sp. strain ADP",
         "fold_architecture": "TIM-barrel (beta/alpha)8 mononuclear iron/zinc hydrolase",
-        "catalytic_residues": [66, 68, 169, 243, 309],
+        "catalytic_residues": [66, 68, 276, 327],
         "scissile_bond": "Heterocyclic C-Cl bond (nucleophilic aromatic substitution)",
         "variants": [
             {
                 "variant_id": "VAR-01",
                 "suffix": "CavityPlus",
                 "strategy": "Substrate Pocket Reshaping (Atrazine Dechlorination)",
-                "mutations": "M114A, F272V",
-                "structural_context": "Hydrophobic binding pocket accommodating ethylamine and isopropylamine side-chains",
-                "mechanistic_rationale": "Reduces steric hindrance around the s-triazine heterocyclic core, facilitating orthogonal nucleophilic water attack by Fe(II)/Zn(II)-activated hydroxide on the C-Cl center.",
-                "supporting_evidence": "PDB 4MBK; Wackett et al. (2002) catalytic mechanism of AtzA chlorohydrolase.",
+                "mutations": "F84L, N328D",
+                "structural_context": "Specificity determinants (Phe84, Asn328, Ser331) around s-triazine side-chain binding pocket",
+                "mechanistic_rationale": "Engineering hypothesis modulating s-triazine alkylamino specificity around the C-Cl hydrolytic center (PDB 4V1X).",
+                "supporting_evidence": "PDB 4V1X; Peat et al. (2015, PMID 25760618) & de Souza et al. (1996, PMID 8759853).",
                 "predicted_ddg_kcal_mol": -0.6,
                 "scores": {
                     "substrate_compatibility": 91.0,
@@ -175,7 +175,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "A231P, E280K",
                 "structural_context": "TIM-barrel alpha-helix capping turn",
                 "mechanistic_rationale": "Proline substitution at turn position restricts loop entropy, stabilizing the fold at soil temperatures up to 45 °C.",
-                "supporting_evidence": "PDB 4MBK; de Souza et al. (1998) AtzA thermodynamic characterization.",
+                "supporting_evidence": "PDB 4V1X / 4V1Y; Peat et al. (2015) & de Souza et al. (1996, PMID 8759853).",
                 "predicted_ddg_kcal_mol": -1.4,
                 "scores": {
                     "substrate_compatibility": 84.0,
@@ -215,8 +215,8 @@ SUPERFAMILY_TEMPLATES = {
     "chlorophenoxy": {
         "family_name": "Non-Heme Fe(II) / Alpha-Ketoglutarate-Dependent Dioxygenase (TfdA)",
         "ec_number": "1.14.11.-",
-        "uniprot_accession": "P10085",
-        "pdb_id": "1OGH",
+        "uniprot_accession": "P10088",
+        "pdb_id": None,
         "organism": "Cupriavidus necator (Ralstonia eutropha JMP134)",
         "fold_architecture": "Double-stranded beta-helix (jelly-roll) oxygenase fold",
         "catalytic_residues": [114, 116, 263, 278],
@@ -229,7 +229,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "I102A, Y151F",
                 "structural_context": "Aromatic substrate pocket adjacent to non-heme iron center",
                 "mechanistic_rationale": "Increases pocket volume to facilitate accommodation of chlorinated and fluorinated phenoxyacetates while preserving the 2-His-1-Asp facial triad.",
-                "supporting_evidence": "PDB 1L5X; Hausinger et al. (2002) alpha-ketoglutarate-dependent oxygenases.",
+                "supporting_evidence": "UniProt P10088; Streber et al. (1987, PMID 3036764) alpha-ketoglutarate-dependent 2,4-D dioxygenase.",
                 "predicted_ddg_kcal_mol": -0.7,
                 "scores": {
                     "substrate_compatibility": 89.0,
@@ -271,7 +271,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "V160I, T240S",
                 "structural_context": "Hydrophobic core packing between beta-sheets",
                 "mechanistic_rationale": "Optimizes core packing density, stabilizing the double-stranded beta-helix against thermal denaturation.",
-                "supporting_evidence": "PDB 1L5X; Schofield et al. Fe(II)/2OG oxygenase superfamily architecture.",
+                "supporting_evidence": "UniProt P10088; Fe(II)/2-oxoglutarate oxygenase superfamily facial triad (no experimental PDB for P10088).",
                 "predicted_ddg_kcal_mol": -1.2,
                 "scores": {
                     "substrate_compatibility": 82.0,
@@ -311,8 +311,8 @@ SUPERFAMILY_TEMPLATES = {
     "benzoic_acid": {
         "family_name": "Dicamba O-demethylase / Rieske Non-Heme Iron Oxygenase (DMO)",
         "ec_number": "1.14.13.-",
-        "uniprot_accession": "Q048Z4",
-        "pdb_id": "3V33",
+        "uniprot_accession": "Q5S3I3",
+        "pdb_id": "3GL2",
         "organism": "Stenotrophomonas maltophilia strain DI-6",
         "fold_architecture": "Rieske [2Fe-2S] domain & non-heme mononuclear Fe(II) catalytic domain (trimeric alpha3 assembly)",
         "catalytic_residues": [80, 82, 101, 104, 205, 211, 318],
@@ -325,7 +325,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "L207A, W212F",
                 "structural_context": "Hydrophobic substrate-binding pocket enclosing the methoxy-substituted benzoate ring",
                 "mechanistic_rationale": "Reduces steric crowding around the aromatic chlorine substituents at positions 3 and 6, facilitating optimal orientation of the 2-methoxy ether group toward the catalytic Fe(II)-oxo intermediate.",
-                "supporting_evidence": "PDB 3V33 / 3V34; D'Ordine et al. (2001) Eur J Biochem 268:1926-1934.",
+                "supporting_evidence": "PDB 3GL2 / 3GKE; Chakraborty et al. (2005, PMID 15855162).",
                 "predicted_ddg_kcal_mol": -0.7,
                 "scores": {
                     "substrate_compatibility": 92.0,
@@ -367,7 +367,7 @@ SUPERFAMILY_TEMPLATES = {
                 "mutations": "K142R, E178D",
                 "structural_context": "Inter-subunit interface stabilizing the functional alpha3 homotrimer",
                 "mechanistic_rationale": "Fortifies non-covalent subunit interactions to prevent oligomer dissociation in fluctuating agricultural soil temperatures.",
-                "supporting_evidence": "Dumitru et al. (2009) Crystal structure of dicamba O-demethylase (PDB 3V33).",
+                "supporting_evidence": "PDB 3GL2; UniProt Q5S3I3 Crystal structure of dicamba monooxygenase bound to dicamba.",
                 "predicted_ddg_kcal_mol": -1.3,
                 "scores": {
                     "substrate_compatibility": 85.0,
@@ -407,7 +407,7 @@ SUPERFAMILY_TEMPLATES = {
     "default_xenobiotic": {
         "family_name": "Engineered Alpha/Beta-Hydrolase Superfamily Biocatalyst",
         "ec_number": "3.1.1.-",
-        "uniprot_accession": "P21780",
+        "uniprot_accession": "C0LA90",
         "pdb_id": "1QE3",
         "organism": "Pseudomonas sp. / Soil metagenome",
         "fold_architecture": "Alpha/Beta-hydrolase canonical fold",

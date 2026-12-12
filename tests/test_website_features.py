@@ -34,20 +34,20 @@ def test_quality_samples():
     assert "tfdA" in data
 
 def test_quality_sequence_biophysical_profiling():
-    # Test valid protein
+    # Test valid protein (authentic UniProt P72156 AtzA N-terminal segment)
     res = client.post("/api/quality/sequence", json={
-        "sequence": ">sp|P19921|ATZA_PSEUD Atrazine chlorohydrolase\nMKWVTFISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQ",
+        "sequence": ">sp|P72156|ATZA_PSEUD Atrazine chlorohydrolase\nMQTLSIQHGTLVTMDQYRRVLGDSWVHVQDGRIVALGVHAESVPPPADRVIDARGKVVLPGFIN",
         "molecule_type": "protein",
         "target_ph": 7.0
     })
     assert res.status_code == 200
     data = res.json()
     assert data["valid"] is True
-    assert data["length"] == 59
+    assert data["length"] == 64
     assert "molecular_weight_kda" in data
     assert "isoelectric_point" in data
     assert "net_charge_target_ph" in data
-    assert data["header"] == "sp|P19921|ATZA_PSEUD Atrazine chlorohydrolase"
+    assert data["header"] == "sp|P72156|ATZA_PSEUD Atrazine chlorohydrolase"
 
 def test_quality_sequence_dna():
     res = client.post("/api/quality/sequence", json={

@@ -1,0 +1,35 @@
+name: EnzySoil AI Cloud CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  cloud-tests:
+    runs-on: ubuntu-latest
+    env:
+      ENZYSOIL_EXECUTION_MODE: cloud_only
+      ENZYSOIL_RUNTIME_ROLE: cloud_runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install API & Test Dependencies
+        run: pip install -r requirements.txt
+      - name: Run Cloud-Only Architecture & Scientific Integrity Suites Remotely
+        run: |
+          pytest -p no:cacheprovider \
+            tests/test_cloud_only_architecture.py \
+            tests/test_universal_chemical_identity_validator.py \
+            tests/test_chemical_identity_resolver.py \
+            tests/test_enzyme_discovery_service.py \
+            tests/test_reaction_engine.py \
+            tests/test_pathway_engine.py \
+            tests/test_p0a_catalog_integrity.py \
+            tests/test_historical_failures_regression.py \
+            tests/test_universal_decision_and_regression.py \
+            -q

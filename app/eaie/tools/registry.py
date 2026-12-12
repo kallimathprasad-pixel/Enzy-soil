@@ -16,6 +16,13 @@ from typing import Dict, Any, List, Optional, Callable, Awaitable
 
 logger = logging.getLogger("enzysoil.eaie.tools.registry")
 
+CLOUD_ONLY_COMPUTE_TOOLS = frozenset({
+    "de_novo_enzyme_designer",
+    "evaluate_point_mutations",
+    "codon_optimize_gene",
+    "scientific_claim_verifier",
+})
+
 @dataclass
 class ToolDefinition:
     name: str
@@ -75,6 +82,19 @@ class ToolRegistry:
                 "duration_ms": 0,
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
+
+        if tool_name in CLOUD_ONLY_COMPUTE_TOOLS:
+            from ...cloud_guard import is_cloud_worker_runtime
+
+            if not is_cloud_worker_runtime():
+                return {
+                    "status": "error",
+                    "error_code": "LOCAL_COMPUTE_DISABLED",
+                    "error": f"Compute tool '{tool_name}' is disabled on local workstation hardware; requires remote Cloud Run / Cloud Batch worker.",
+                    "executed_locally": False,
+                    "duration_ms": 0,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
 
         start_time = time.perf_counter()
         try:

@@ -59,42 +59,43 @@ class StructuralPlausibilityGate:
             }
 
         # 2. PDB Reference Validation
-        is_known_pdb = profile.get("pdb_id", "").upper() == pdb_id.strip().upper()
-        clean_pdb = pdb_id.strip().upper()
+        is_known_pdb = (profile.get("pdb_id") or "").upper() == (pdb_id or "").strip().upper()
+        clean_pdb = (pdb_id or "").strip().upper()
 
-        if clean_pdb == "1HZY" or ec_number.startswith("3.1.8"):
-            resolution = 1.3
+        if clean_pdb in {"1HZY", "1PTA", "1PSC", "1P6B"} or ec_number.startswith("3.1.8"):
+            resolution = 1.3 if clean_pdb == "1HZY" else None
             fold = "TIM-barrel metallo-hydrolase"
             coordination = "2.8 - 3.2 Å (Binuclear Zn/Co coordination)"
-        elif clean_pdb == "3V33" or "1.14.13" in ec_number:
-            resolution = 2.0
+        elif clean_pdb in {"3GL2", "3GKE", "3GOB"} or "1.14.13" in ec_number or "1.14.15" in ec_number:
+            resolution = 1.75 if clean_pdb == "3GL2" else None
             fold = "Rieske [2Fe-2S] domain and non-heme Fe(II) catalytic domain (trimeric alpha3 assembly)"
             coordination = "2.0 - 2.2 Å (Mononuclear Fe(II) coordination by 2-His-1-carboxylate triad)"
-        elif clean_pdb == "1GY9" or "1.14.11" in ec_number:
-            resolution = 2.0
-            fold = "Double-stranded beta-helix (DSBH) / Cupin fold"
-            coordination = "2.1 Å (Mononuclear non-heme Fe(II) / alpha-ketoglutarate dependent)"
-        elif clean_pdb == "2F7D" or "3.8.1.8" in ec_number:
-            resolution = 2.1
+        elif "1.14.11" in ec_number:
+            resolution = None
+            fold = "Double-stranded beta-helix (DSBH) / Cupin fold (alpha-ketoglutarate dioxygenase superfamily)"
+            coordination = "2-His-1-carboxylate Fe(II)/alpha-KG facial triad (P10088 has no experimental PDB)"
+        elif clean_pdb in {"4V1X", "4V1Y"} or "3.8.1.8" in ec_number:
+            resolution = 2.2 if clean_pdb == "4V1X" else None
             fold = "TIM-barrel amidohydrolase fold"
             coordination = "2.1 - 2.4 Å (Mononuclear Fe(II)/Zn(II) coordination)"
         else:
-            resolution = 2.1
+            resolution = None
             fold = profile.get("fold_architecture", "Macromolecular catalytic fold")
             coordination = profile.get("coordination_geometry", "Active-site catalytic residue geometry")
 
+        note_pdb = f"Structural metadata checked against verified PDB {clean_pdb}." if clean_pdb else "No experimental PDB ID provided."
         return {
             "gate": GATE_8_STRUCTURAL,
             "status": "PASS",
             "is_plausible": True,
-            "reference_pdb": clean_pdb,
+            "reference_pdb": clean_pdb or None,
             "fold_architecture": fold,
             "resolution_angstrom": resolution,
             "catalytic_residues_protected": True,
             "catalytic_coordination_distance_angstrom": coordination,
-            "steric_clash_risk": "Low (Mutations situated in secondary binding pocket vestibule)",
+            "steric_clash_risk": "Uncomputed without 3D structural modeling tool",
             "evidence_tier": EVIDENCE_VERIFIED_EXPERIMENTAL if is_known_pdb else EVIDENCE_COMPUTATIONALLY_SUPPORTED,
-            "notes": f"Structural coordinates verified against PDB {clean_pdb}. Catalytic geometry intact."
+            "notes": note_pdb,
         }
 
 structural_gate = StructuralPlausibilityGate()

@@ -16,38 +16,41 @@ logger = logging.getLogger("enzysoil.connectors.alphafold")
 ALPHAFOLD_API_BASE = "https://alphafold.ebi.ac.uk/api/prediction"
 
 ALPHAFOLD_OFFLINE_BENCHMARKS = {
-    "p19921": {
-        "uniprot_accession": "P19921",
+    "p72156": {
+        "uniprot_accession": "P72156",
         "protein_name": "Atrazine chlorohydrolase (AtzA)",
-        "organism": "Pseudomonas sp. ADP",
-        "global_plddt": 88.4,
-        "confidence_category": "CONFIDENT (pLDDT > 70 with catalytic core > 90)",
-        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-P19921-F1-model_v4.pdb",
-        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-P19921-F1-model_v4.cif",
-        "active_site_confidence": "Very High (> 92 pLDDT on His66, His68, Glu169)",
-        "disordered_regions": "N-terminal residues 1-14 show flexible loop (pLDDT ~ 58)"
+        "organism": "Pseudomonas sp. strain ADP",
+        "global_plddt": None,
+        "confidence_category": "Experimental structure available (PDB 4V1X, 4V1Y); AlphaFold model verify via live API",
+        "model_source": "AlphaFold Protein Structure Database (live query required for pLDDT)",
+        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-P72156-F1-model_v4.pdb",
+        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-P72156-F1-model_v4.cif",
+        "active_site_confidence": "His66, His68, His276, Asp327 catalytic ligands (verify via live AlphaFold/PDB API)",
+        "disordered_regions": "Verify via per-residue pLDDT from live AlphaFold DB API"
     },
-    "q93bw1": {
-        "uniprot_accession": "Q93BW1",
-        "protein_name": "Organophosphorus hydrolase (OpdA)",
-        "organism": "Agrobacterium radiobacter",
-        "global_plddt": 92.1,
-        "confidence_category": "VERY HIGH (Overall pLDDT > 90)",
-        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-Q93BW1-F1-model_v4.pdb",
-        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-Q93BW1-F1-model_v4.cif",
-        "active_site_confidence": "Very High (> 95 pLDDT on binuclear coordination shell)",
-        "disordered_regions": "None detected in catalytic TIM-barrel fold"
+    "p0a434": {
+        "uniprot_accession": "P0A434",
+        "protein_name": "Parathion hydrolase / Phosphotriesterase (PTE)",
+        "organism": "Brevundimonas diminuta",
+        "global_plddt": None,
+        "confidence_category": "Experimental structures available (PDB 1HZY, 1PTA, 1I0D)",
+        "model_source": "AlphaFold Protein Structure Database (live query required for pLDDT)",
+        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-P0A434-F1-model_v4.pdb",
+        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-P0A434-F1-model_v4.cif",
+        "active_site_confidence": "His55, His57, Lys169, His201, His230, Asp301 (verify via live PDB/AlphaFold API)",
+        "disordered_regions": "N-terminal signal peptide 1-29 cleaved in mature enzyme"
     },
-    "p10085": {
-        "uniprot_accession": "P10085",
+    "p10088": {
+        "uniprot_accession": "P10088",
         "protein_name": "2,4-D Dioxygenase (TfdA)",
-        "organism": "Cupriavidus necator",
-        "global_plddt": 86.8,
-        "confidence_category": "CONFIDENT (pLDDT 70 - 90)",
-        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-P10085-F1-model_v4.pdb",
-        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-P10085-F1-model_v4.cif",
-        "active_site_confidence": "High (Fe(II) binding triad > 89 pLDDT)",
-        "disordered_regions": "C-terminal 12 residues exhibit higher B-factor uncertainty"
+        "organism": "Cupriavidus pinatubonensis (strain JMP134)",
+        "global_plddt": None,
+        "confidence_category": "Predicted model (no experimental crystal structure for P10088 in RCSB PDB)",
+        "model_source": "AlphaFold Protein Structure Database (live query required for pLDDT)",
+        "pdb_url": "https://alphafold.ebi.ac.uk/files/AF-P10088-F1-model_v4.pdb",
+        "cif_url": "https://alphafold.ebi.ac.uk/files/AF-P10088-F1-model_v4.cif",
+        "active_site_confidence": "Fe(II)/alpha-KG facial triad His114, Asp116, His263 (verify via live AlphaFold API)",
+        "disordered_regions": "Verify via per-residue pLDDT from live AlphaFold DB API"
     }
 }
 

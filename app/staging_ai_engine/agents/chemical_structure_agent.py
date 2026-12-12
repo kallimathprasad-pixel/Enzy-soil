@@ -115,12 +115,12 @@ class ChemicalStructureAgent(StagingBaseAgent):
         iupac_name = pubchem_res.get("iupac_name") or context.get("iupac_name", "")
         mw = pubchem_res.get("molecular_weight") or float(context.get("molecular_weight", 0.0))
 
-        # If PubChem did not return formula or SMILES, check local curated CATALOG
+        # If PubChem did not return formula or SMILES, check local curated CATALOG (only verified structures)
         if not formula or not resolved_smiles:
             try:
-                from app.pesticide_catalog import CATALOG
-                cat_entry = CATALOG.get(compound_name.lower().strip())
-                if cat_entry:
+                from app.pesticide_catalog import get_catalog_entry, is_catalog_identity_verified
+                cat_entry = get_catalog_entry(compound_name)
+                if cat_entry and is_catalog_identity_verified(cat_entry):
                     formula = formula or cat_entry.get("formula", "")
                     resolved_smiles = resolved_smiles or cat_entry.get("canonical_smiles", "")
                     iupac_name = iupac_name or cat_entry.get("iupac_name", "")

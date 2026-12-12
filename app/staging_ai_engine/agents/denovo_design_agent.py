@@ -26,90 +26,109 @@ class DeNovoProteinDesignAgent(StagingBaseAgent):
         "*": "TAA"
     }
 
-    # Archetypal de novo TIM-barrel catalytic scaffold (alpha/beta barrel fold, 248 aa)
-    DE_NOVO_TIM_SCAFFOLD = (
-        "MKLAFLGTRPEVFEAARAAAEAGADGVELVDFDAEDERLRDLLDAGFDFVVAVTDAPLAD"
-        "VAARAERLGVPVVCKPVEDLDEVRAAGLDVVVTIDRERLRELLERGFDFVVAVTDAPLAD"
-        "VAARAERLGVPVVCKPVEDLDEVRAAGLDVVVTIDRERLRELLERGFDFVVAVTDAPLAD"
-        "VAARAERLGVPVVCKPVEDLDEVRAAGLDVVVTIDRERLRELLERGFDFVVAVTDAPLAD"
-        "GGHHHHHH"
-    )
-
-    def optimize_codons(self, protein_seq: str) -> str:
-        """
-        Reverse-translates protein sequence into codon-optimized DNA for P. putida.
-        """
-        dna = []
-        for aa in protein_seq.upper():
-            dna.append(self.PP_CODON_TABLE.get(aa, "GCC"))
-        dna.append("TAA")  # Stop codon
-        return "".join(dna)
+    @staticmethod
+    def _revcomp(seq: str) -> str:
+        comp = {"A": "T", "T": "A", "G": "C", "C": "G"}
+        return "".join(comp.get(ch, "N") for ch in reversed(seq.upper()))
 
     def generate_cloning_primers(self, dna_seq: str) -> Dict[str, str]:
-        """
-        Calculates 5' and 3' BioBrick (RFC 10) cloning primers.
-        """
-        prefix = "GAATTCGCGGCCGCTTCTAGAG"  # EcoRI - NotI - XbaI prefix
-        suffix = "TACTAGTAGCGGCCGCTGCAG"    # SpeI - NotI - PstI suffix
-        fwd_primer = prefix + dna_seq[:20]
-        rev_primer = suffix + dna_seq[-20:]
-        return {
-            "forward_biobrick_primer_5to3": fwd_primer,
-            "reverse_biobrick_primer_5to3": rev_primer,
-            "vector_system": "pBBR1MCS-2 (Pseudomonas-compatible broad-host-range vector)"
-        }
+        """Generates EcoRI forward and PstI reverse-complement cloning primers for a CDS."""
+        clean = (dna_seq or "").strip().upper()
+        if len(clean) < 24:
+            return {}
+        fwd_bind = clean[:21]
+        rev_bind = self._revcomp(clean[-21:])
+        return {"forward_ecori": f"5'-GAATTC{fwd_bind}-3'", "reverse_psti": f"5'-CTGCAG{rev_bind}-3'"}
 
     def run(self, context: Dict[str, Any]) -> List[DeNovoDesignRecord]:
-        compound_name = context.get("compound_name", "").strip()
-        scissile_bonds = context.get("scissile_bonds", [])
-        host_chassis = context.get("host_chassis", "Pseudomonas putida")
+        ctx = context if isinstance(context, dict) else {}
+        compound_name = str(ctx.get("compound_name") or "").strip()
+        scissile_bonds = ctx.get("scissile_bonds") or []
+        host_chassis = str(ctx.get("host_chassis") or "Pseudomonas putida")
+        smiles = str(ctx.get("smiles") or "")
+        formula = str(ctx.get("formula") or "")
 
-        target_transformation = "Synthetic Xenobiotic Catalytic Hydrolysis"
+        from app.denovo.nine_stage_engine import (
+            detect_installed_computational_tools,
+            _select_mechanism_and_scaffold,
+            _apply_scaffold_variants,
+        )
+        from app.denovo.verified_scaffolds import VERIFIED_SCAFFOLDS
+        from app.discovery.evidence_models import ChemicalVerificationResult
+
+        chem = ChemicalVerificationResult(
+            query=compound_name or "Unknown",
+            resolved_name=compound_name or "Unknown",
+            is_verified=bool(smiles or formula),
+            is_ambiguous=not bool(smiles or formula),
+            molecular_formula=formula or None,
+            canonical_smiles=smiles or None,
+        )
+        tools = detect_installed_computational_tools()
+        mech = _select_mechanism_and_scaffold(compound_name, chem)
+        scaffold_acc = mech.get("scaffold_accession")
+        scaffold = VERIFIED_SCAFFOLDS.get(scaffold_acc) if scaffold_acc else None
+        is_ab_initio = bool(mech.get("requires_ab_initio") or scaffold is None)
+
         scissile_bond_name = "Xenobiotic C-Heteroatom bond"
         if scissile_bonds:
             scissile_bond_name = scissile_bonds[0].get("bond_name", scissile_bond_name)
 
         theozyme = [
-            {"residue": "Ser78", "role": "Catalytic nucleophile (activated by general base)"},
-            {"residue": "His152", "role": "General acid/base (proton transfer catalyst)"},
-            {"residue": "Asp210", "role": "Electrostatic anchor & orientation stabilizer"}
+            {"residue": c.get("role", "Theozyme motif"), "role": c.get("ideal_distance_note", "Theoretical catalytic constraint")}
+            for c in mech.get("theozyme_constraints", [])
         ]
 
-        protein_seq = self.DE_NOVO_TIM_SCAFFOLD
-        dna_seq = self.optimize_codons(protein_seq)
+        if scaffold and not is_ab_initio:
+            variants = _apply_scaffold_variants(scaffold, compound_name, host_chassis)
+            lead = variants[0]
+            protein_seq = lead["protein_sequence"]
+            dna_seq = lead["orf_construct"]["cds_dna"]
+            gc_pct = lead["orf_construct"]["gc_percent"]
+            primers = self.generate_cloning_primers(dna_seq)
+            scaffold_family = scaffold["fold_architecture"]
+            design_mode = f"Homologous Scaffold Adaptation ({scaffold_acc})"
+        else:
+            protein_seq = ""
+            dna_seq = ""
+            gc_pct = 0.0
+            primers = {}
+            scaffold_family = "Ab Initio Backbone Required (RFdiffusion/ProteinMPNN NOT INSTALLED)"
+            design_mode = "Ab Initio Workflow Plan Only (ML Structure/Sequence Binaries Not Installed)"
 
-        # Validate generated DNA against host chassis
-        is_valid, msg, metrics = StagingFalseInformationFilter.verify_dna_and_chassis(dna_seq, host_chassis)
-        gc_pct = metrics.get("gc_content_pct", 62.5)
-
-        primers = self.generate_cloning_primers(dna_seq)
+        unavailable_tools = [
+            f"{k} ({v['status']})" for k, v in tools.items() if not v.get("installed")
+        ]
 
         claim = self.create_claim_record(
             claim_type="de_novo_design",
-            description=f"De novo catalytic TIM-barrel scaffold engineered for {compound_name} {scissile_bond_name}",
-            supporting_source="De Novo Computational Theozyme Assembly (In Silico)",
-            evidence_type="Synthetic Sequence & Scaffold Specification",
+            description=f"COMPUTATIONAL_DE_NOVO_CANDIDATE plan for {compound_name} via {mech.get('selected_mechanism')}",
+            supporting_source=f"Nine-Stage De Novo Workflow ({design_mode})",
+            evidence_type="COMPUTATIONAL_DE_NOVO_CANDIDATE",
             source_provenance=ProvenanceType.DE_NOVO_HYPOTHESIS,
-            confidence_score=0.65,
-            limitations="Purely computational design. Experimental synthesis, cloning, and assay required before asserting function."
+            confidence_score=0.45 if is_ab_initio else 0.65,
+            limitations=(
+                "Purely computational proposal (COMPUTATIONAL_DE_NOVO_CANDIDATE). "
+                "Zero experimental catalytic activity verified; external generative/docking binaries not installed."
+            )
         )
 
         record = DeNovoDesignRecord(
-            design_id=f"denovo_{compound_name[:4]}_TIM01",
-            target_transformation=target_transformation,
+            design_id=f"denovo_{(compound_name or 'xeno')[:6]}_9S",
+            target_transformation=mech.get("selected_mechanism", "Catalytic Transformation"),
             scissile_bond=scissile_bond_name,
             theozyme_residues=theozyme,
-            scaffold_family="(beta/alpha)8 TIM Barrel Scaffold",
+            scaffold_family=scaffold_family,
             protein_sequence=protein_seq,
             sequence_length=len(protein_seq),
             host_chassis=host_chassis,
             optimized_dna_sequence=dna_seq,
-            cai_score=0.88,
+            cai_score=0.0,
             gc_content_pct=gc_pct,
             cloning_primers=primers,
             restriction_sites_screened=list(StagingFalseInformationFilter.RESTRICTION_SITES.keys()),
-            tools_executed=["CodonOptimizer", "BiophysicalProfiler", "RestrictionConflictScreen"],
-            tools_unavailable=["AutoDock Vina (Docking)", "FoldX (DeltaDeltaG)"],
+            tools_executed=["NineStageChemistryMechanism", "ToolAvailabilityAudit", "CodonTranslator"] if protein_seq else ["NineStageChemistryMechanism", "ToolAvailabilityAudit"],
+            tools_unavailable=unavailable_tools,
             status=EvidenceStatus.HYPOTHESIS,
             claim_record=claim
         )

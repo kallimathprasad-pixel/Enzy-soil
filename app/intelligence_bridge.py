@@ -8,7 +8,7 @@ catalytic residue mapping, scientific verification, and research memory.
 from __future__ import annotations
 import logging
 from typing import Dict, Any, List, Optional
-from .pesticide_catalog import CATALOG
+from .pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_identity_verified
 from .catalytic_engine import catalytic_engine, CURATED_CATALYTIC_RESIDUES
 from .result_verifier import result_verifier, VERDICTS
 from .protein_design.candidate_generator import candidate_generator
@@ -29,18 +29,16 @@ class IntelligenceBridge:
         clean_name = compound_name.strip()
         name_key = clean_name.lower()
 
-        # 1. Exact catalog match
-        if name_key in CATALOG:
-            entry = dict(CATALOG[name_key])
-            entry["match_source"] = "Curated Pesticide Catalog (PPDB / PubChem verified)"
+        # 1. Exact / normalized catalog match (prefers VERIFIED over unverified stubs)
+        exact_match = get_catalog_entry(clean_name)
+        if exact_match:
+            entry = dict(exact_match)
+            if is_catalog_identity_verified(entry):
+                entry["match_source"] = "Curated Pesticide Catalog (PPDB / PubChem verified)"
+            else:
+                vs = entry.get("verification_status", "UNVERIFIED_CATALOG_STUB")
+                entry["match_source"] = f"Curated Pesticide Catalog ({vs}; unverified structure & quarantined enzymes)"
             return entry
-
-        # 2. Case-insensitive / synonym match
-        for key, val in CATALOG.items():
-            if val.get("name", "").lower() == name_key or clean_name in val.get("synonyms", []):
-                entry = dict(val)
-                entry["match_source"] = "Curated Pesticide Catalog (Synonym Match)"
-                return entry
 
         # 3. Partial substring match
         for key, val in CATALOG.items():

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Dict, Any, Optional
 from ..constants import GATE_1_CHEMICAL_IDENTITY, EVIDENCE_VERIFIED_EXPERIMENTAL, EVIDENCE_UNVERIFIED
-from ...pesticide_catalog import CATALOG
+from ...pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_identity_verified
 
 # Atomic masses for verification
 ATOMIC_WEIGHTS = {
@@ -44,14 +44,8 @@ class ChemicalIdentityGate:
         raw_name = (compound_name or "").strip()
         lower_name = raw_name.lower()
 
-        # 1. Catalog Cross-Check
-        catalog_entry = CATALOG.get(lower_name)
-        if not catalog_entry:
-            # Check synonyms
-            for k, val in CATALOG.items():
-                if val.get("name", "").lower() == lower_name or lower_name in [s.lower() for s in val.get("synonyms", [])]:
-                    catalog_entry = val
-                    break
+        # 1. Catalog Cross-Check (hyphen/space normalized, preferring VERIFIED)
+        catalog_entry = get_catalog_entry(raw_name)
 
         verified_formula = formula or (catalog_entry.get("formula") if catalog_entry else "")
         verified_smiles = smiles or (catalog_entry.get("canonical_smiles") if catalog_entry else "")
@@ -59,7 +53,10 @@ class ChemicalIdentityGate:
         # Check stereochemistry tag
         has_stereochem = bool(re.search(r'^\([EZRS0-9,\-\+]+\)', raw_name))
 
-        if catalog_entry:
+        has_verified_structure = bool(verified_formula and verified_smiles)
+        catalog_is_verified = bool(catalog_entry and is_catalog_identity_verified(catalog_entry))
+
+        if catalog_entry and has_verified_structure and (catalog_is_verified or (bool(formula) and bool(smiles))):
             calc_mw = calculate_formula_mw(verified_formula) if verified_formula else None
             return {
                 "gate": GATE_1_CHEMICAL_IDENTITY,
@@ -74,7 +71,26 @@ class ChemicalIdentityGate:
                 "has_stereochemistry": has_stereochem,
                 "source": "Curated Pesticide Database (PPDB / PubChem verified)",
                 "evidence_tier": EVIDENCE_VERIFIED_EXPERIMENTAL,
+                "verification_status": catalog_entry.get("verification_status", "VERIFIED"),
                 "notes": f"Verified against curated chemical catalog with known CAS {catalog_entry.get('cas')}."
+            }
+
+        if catalog_entry and not has_verified_structure:
+            vs = catalog_entry.get("verification_status", "UNVERIFIED_CATALOG_STUB")
+            return {
+                "gate": GATE_1_CHEMICAL_IDENTITY,
+                "status": "FAIL",
+                "verified": False,
+                "standard_name": catalog_entry.get("name", raw_name),
+                "cas_number": catalog_entry.get("cas"),
+                "chemical_class": catalog_entry.get("chemical_class"),
+                "verification_status": vs,
+                "error": (
+                    f"Catalog entry '{raw_name}' has verification_status='{vs}' and lacks verified "
+                    "canonical SMILES and molecular formula."
+                ),
+                "evidence_tier": EVIDENCE_UNVERIFIED,
+                "notes": "Zero-Fabrication Policy: Unverified catalog stubs cannot pass Gate 1 chemical identity validation."
             }
 
         # Fallback for uncataloged compound

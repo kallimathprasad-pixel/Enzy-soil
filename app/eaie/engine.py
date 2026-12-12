@@ -12,7 +12,17 @@ from typing import AsyncGenerator, Dict, Any, List, Optional
 from .loop import agent_loop
 from .tools.registry import tool_registry
 from .memory.manager import memory_manager
+from .streaming import format_sse_event
 from .. import db
+from ..cloud_guard import (
+    CloudServiceUnavailableError,
+    LocalComputeBlockedError,
+    get_remote_worker_url,
+    is_cloud_worker_runtime,
+    reject_local_model_identifier,
+    stream_from_remote_worker,
+)
+from ..cloud_inference import _default_cloud_model
 
 logger = logging.getLogger("enzysoil.eaie.engine")
 
@@ -29,18 +39,47 @@ class EAIEEngine:
         self,
         conversation_id: str,
         message: str,
-        model: str = "eslm-1.5b",
+        model: Optional[str] = None,
         research_mode: str = "autonomous_research",
         user_preferences: Optional[Dict[str, Any]] = None
     ) -> AsyncGenerator[str, None]:
-        """Streams real-time SSE events for a complete reasoning turn."""
+        """Stream SSE events via remote cloud worker or inside a cloud worker container."""
+        chosen_model = model or _default_cloud_model()
+        try:
+            chosen_model = reject_local_model_identifier(chosen_model)
+        except LocalComputeBlockedError as exc:
+            yield format_sse_event("error", {"error_code": "LOCAL_COMPUTE_BLOCKED", "message": str(exc), "recoverable": False})
+            yield format_sse_event("message_complete", {"status": "blocked", "total_tokens": 0})
+            return
+
+        if not is_cloud_worker_runtime():
+            try:
+                if get_remote_worker_url():
+                    payload = {
+                        "conversation_id": conversation_id,
+                        "message": message,
+                        "model": chosen_model,
+                        "research_mode": research_mode,
+                        "user_preferences": user_preferences,
+                    }
+                    async for frame in stream_from_remote_worker("/api/eaie/chat/stream", json_payload=payload):
+                        yield frame
+                    return
+                raise CloudServiceUnavailableError(
+                    "Local EAIE execution on MacBook/dev client is disabled and ENZYSOIL_REMOTE_WORKER_URL is unconfigured."
+                )
+            except (CloudServiceUnavailableError, LocalComputeBlockedError) as exc:
+                yield format_sse_event("error", {"error_code": "CLOUD_UNAVAILABLE", "message": str(exc), "recoverable": True})
+                yield format_sse_event("message_complete", {"status": "cloud_unavailable", "executed_locally": False})
+                return
+
         cancel_event = asyncio.Event()
         self._active_tasks[conversation_id] = cancel_event
         try:
             async for sse_frame in self.loop.execute_turn_stream(
                 user_message=message,
                 conversation_id=conversation_id,
-                model=model,
+                model=chosen_model,
                 research_mode=research_mode,
                 user_preferences=user_preferences,
                 cancellation_event=cancel_event
@@ -63,10 +102,11 @@ class EAIEEngine:
         self,
         conv_id: str,
         title: str = "New Scientific Consultation",
-        model: str = "eslm-1.5b",
+        model: Optional[str] = None,
         research_mode: str = "autonomous_research"
     ) -> Dict[str, Any]:
-        return db.create_eaie_conversation(conv_id, title, model, research_mode)
+        selected_model = model or _default_cloud_model()
+        return db.create_eaie_conversation(conv_id, title, selected_model, research_mode)
 
     def get_conversation(self, conv_id: str) -> Optional[Dict[str, Any]]:
         return db.get_eaie_conversation(conv_id)

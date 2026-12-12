@@ -132,21 +132,21 @@ def test_enzyme_evidence_validation():
     assert not tfda_check["is_valid"]
     assert tfda_check["status"] == ScientificStatus.REJECTED_CONTRADICTED.value
 
-    # 4b. Catalytic engine reference profile for DMO contains both centers
+    # 4b. Catalytic engine reference profile for DMO contains both centers (verified UniProt Q5S3I3 / PDB 3GL2)
     profile = catalytic_engine.get_curated_residues("1.14.13.-")
     assert profile is not None
-    assert profile["pdb_id"] == "3V33"
-    assert profile["uniprot_accession"] == "Q048Z4"
+    assert profile["pdb_id"] == "3GL2"
+    assert profile["uniprot_accession"] == "Q5S3I3"
     res_codes = [r["mature_seq_pos"] for r in profile["residues"]]
-    # Mononuclear Fe(II) center: His205, His211, Asp318
-    assert 205 in res_codes
-    assert 211 in res_codes
-    assert 318 in res_codes
-    # Rieske [2Fe-2S] cluster: Cys80, His82, Cys101, His104
-    assert 80 in res_codes
-    assert 82 in res_codes
-    assert 101 in res_codes
-    assert 104 in res_codes
+    # Mononuclear Fe(II) center: His159, His164, Asp293
+    assert 159 in res_codes
+    assert 164 in res_codes
+    assert 293 in res_codes
+    # Rieske [2Fe-2S] cluster: Cys48, His50, Cys67, His70
+    assert 48 in res_codes
+    assert 50 in res_codes
+    assert 67 in res_codes
+    assert 70 in res_codes
 
 # ============================================================================
 # 5. Sequence Integrity and Translation Round-Trip
@@ -193,17 +193,17 @@ def test_computational_provenance_uncomputed_values():
 # 7. Citation Validity & Fake PMID Blacklist
 # ============================================================================
 def test_citation_validator_blacklist():
-    blacklisted = ["31048123", "29845112", "36184920", "34912805"]
+    blacklisted = ["31048123", "29845112", "36184920", "34912805", "11277918", "17510363"]
     for pmid in blacklisted:
         audit = CitationValidator.validate_citation(title="Fake Title", pmid=pmid)
         assert not audit["is_valid"]
         assert audit["status"] == ScientificStatus.REJECTED_UNSUPPORTED_CLAIMS.value
 
-    # Verified PMIDs must pass
+    # Verified PMIDs from live NCBI PubMed / UniProt Q5S3I3 must pass
     verified = [
-        ("Dicamba O-demethylase from Pseudomonas maltophilia strain DI-6", "11277918", "dicamba"),
-        ("Mobility and expression of the dicamba-degrading gene cluster", "16085832", "dicamba"),
-        ("Dicamba resistance: enlarged crop choices.", "17510363", "dicamba")
+        ("A three-component dicamba O-demethylase from Pseudomonas maltophilia, strain DI-6: purification and characterization of the oxygenase component.", "15855162", "dicamba"),
+        ("A three-component dicamba O-demethylase from Pseudomonas maltophilia, strain DI-6.", "15820213", "dicamba"),
+        ("A three-component enzyme system catalyzes the O-demethylation of the herbicide dicamba in Pseudomonas maltophilia DI-6.", "16535584", "dicamba")
     ]
     for title, pmid, comp in verified:
         audit = CitationValidator.validate_citation(title=title, pmid=pmid, target_compound=comp)

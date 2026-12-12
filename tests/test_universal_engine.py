@@ -396,7 +396,7 @@ def test_dna_protein_mismatch_detected():
 
 def test_docking_not_performed_reported():
     """Unexecuted docking reports 'NOT PERFORMED' and score None."""
-    prov = create_docking_provenance("PDB:3V33", "COC1=C(C=CC(=C1Cl)Cl)C(=O)O")
+    prov = create_docking_provenance("PDB:3GL2", "COC1=C(C=CC(=C1Cl)Cl)C(=O)O")
     assert prov.docking_software == "NOT PERFORMED"
     assert prov.best_docking_score is None
     assert prov.fabrication_check_passed is True
@@ -404,7 +404,7 @@ def test_docking_not_performed_reported():
 
 def test_fabricated_docking_blocked():
     """Fabricated docking score with 'NOT PERFORMED' software fails validation."""
-    prov = create_docking_provenance("PDB:3V33", "COC1=C(C=CC(=C1Cl)Cl)C(=O)O")
+    prov = create_docking_provenance("PDB:3GL2", "COC1=C(C=CC(=C1Cl)Cl)C(=O)O")
     val = validate_docking_claim(prov, claimed_score=-8.5)
     assert val["is_valid"] is False
     assert len(val["issues"]) > 0
@@ -466,7 +466,7 @@ def test_clean_report_approved_by_gate():
     rxns = predict_reactions(ident, classes)
     enzymes = discover_enzymes(rxns, ident)
     pathway = reconstruct_pathway(ident, rxns, enzymes)
-    docking = create_docking_provenance("PDB:3V33", ident.smiles or "")
+    docking = create_docking_provenance("PDB:3GL2", ident.smiles or "")
 
     payload = {
         "run_id": "TEST_CLEAN_003",
@@ -475,7 +475,7 @@ def test_clean_report_approved_by_gate():
             {
                 "accession": e.protein_accession,
                 "evidence_category": e.evidence_category.value,
-                "evidence_sources": ["UniProt", "PDB 3V33"],
+                "evidence_sources": ["UniProt", "PDB 3GL2"],
             }
             for e in enzymes
         ],
@@ -490,7 +490,12 @@ def test_clean_report_approved_by_gate():
     }
     result = validate_report(payload)
     assert result.report_approved is True
-    assert result.overall_integrity_score == 1.0
+    assert len(result.blocked_claims) == 0
+    assert any(not s.is_hypothetical and s.evidence_classification == "EXPERIMENTALLY_VERIFIED" for s in pathway.steps)
+    assert any(s.is_hypothetical for s in pathway.steps)
+    assert len(result.fabrication_risks) > 0
+    assert any("[HYPOTHETICAL]" in d and "Pathway step marked hypothetical" in d for d in result.mandatory_disclaimers)
+    assert 0.90 <= result.overall_integrity_score < 1.0
 
 
 # ===========================================================================
@@ -543,8 +548,14 @@ def test_universal_pipeline_dicamba():
     assert len(res["reaction_predictions"]) > 0
     assert len(res["enzyme_candidates"]) > 0
     assert res["design_proposal"]["design_justified"] is False
-    assert res["evidence_gate_audit"]["report_approved"] is True
-    assert res["evidence_gate_audit"]["overall_integrity_score"] == 1.0
+    audit = res["evidence_gate_audit"]
+    assert audit["report_approved"] is True
+    assert audit["blocked_claims_count"] == 0
+    assert audit["fabrication_risks_count"] >= 1
+    assert any("[HYPOTHETICAL]" in d and "Pathway step marked hypothetical" in d for d in audit["mandatory_disclaimers"])
+    assert any(not s["is_hypothetical"] for s in res["pathway"]["steps"])
+    assert any(s["is_hypothetical"] for s in res["pathway"]["steps"])
+    assert 0.90 <= audit["overall_integrity_score"] < 1.0
 
 
 def test_universal_pipeline_mancozeb():

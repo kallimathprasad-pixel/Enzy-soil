@@ -1,0 +1,21 @@
+# Cloud Run API Service Image (Stateless Web API + Thin UI Serving)
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    ENZYSOIL_EXECUTION_MODE=cloud_only \
+    ENZYSOIL_RUNTIME_ROLE=cloud_worker \
+    PORT=8080
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt google-auth psycopg[binary] google-cloud-tasks google-cloud-storage
+
+COPY app ./app
+COPY enzysoil_intelligence ./enzysoil_intelligence
+COPY scripts ./scripts
+
+EXPOSE 8080
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 2"]

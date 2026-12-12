@@ -22,23 +22,23 @@ class EnzymeEvidenceLevel(str, Enum):
 
 VERIFIED_ENZYME_CATALOG: Dict[str, Dict[str, Any]] = {
     "dicamba": {
-        "canonical_enzyme": "Dicamba O-demethylase (DMO, three-component oxygenase system)",
-        "ec_number": "EC 1.14.13.- / EC 1.14.14.-",
-        "organism": "Stenotrophomonas maltophilia strain DI-6 / DI-42",
-        "uniprot_accession": "Q048Z4 / Q4JBL3 / P81775",
-        "pdb_structure": "3V33 (catalytic oxygenase domain), 3V34 (binary substrate complex)",
+        "canonical_enzyme": "Dicamba O-demethylase (DMO / DdmC, three-component oxygenase system)",
+        "ec_number": "EC 1.14.15.- / EC 1.14.13.-",
+        "organism": "Stenotrophomonas maltophilia strain DI-6",
+        "uniprot_accession": "Q5S3I3",
+        "pdb_structure": "3GL2 (bound to dicamba), 3GKE (oxygenase trimer)",
         "evidence_level": EnzymeEvidenceLevel.E1_EXPERIMENTALLY_VERIFIED.value,
         "enzyme_components": [
-            {"component": "Oxygenase (Dmt / DmoA)", "size_kda": 38.0, "function": "Catalytic hydroxylation of methyl group"},
-            {"component": "Ferredoxin (DmtB / DmoB)", "size_kda": 12.0, "function": "[2Fe-2S] electron transfer mediator"},
-            {"component": "Reductase (DmtC / DmoC)", "size_kda": 45.0, "function": "FAD-containing NADH oxidoreductase"}
+            {"component": "Oxygenase (DdmC / DmoA)", "size_kda": 38.0, "function": "Catalytic O-demethylation of dicamba methyl ether"},
+            {"component": "Ferredoxin (DdmB / DmoB)", "size_kda": 12.0, "function": "[2Fe-2S] electron transfer mediator"},
+            {"component": "Reductase (DdmA / DmoC)", "size_kda": 45.0, "function": "FAD-containing NADH oxidoreductase"}
         ],
         "cofactors_required": ["NADH", "Molecular Oxygen (O2)", "Non-Heme Mononuclear Fe(II)", "Rieske [2Fe-2S] cluster"],
         "catalytic_residues": [
-            {"residue": "His205", "chain": "A", "role": "Ligand coordinating catalytic mononuclear non-heme Fe(II)"},
-            {"residue": "His211", "chain": "A", "role": "Ligand coordinating catalytic mononuclear non-heme Fe(II)"},
-            {"residue": "Asp318", "chain": "A", "role": "Monodentate carboxylate ligand to catalytic Fe(II) (2-His-1-carboxylate triad)"},
-            {"residue": "Cys80, His82, Cys101, His104", "chain": "A", "role": "Rieske [2Fe-2S] iron-sulfur cluster ligands"}
+            {"residue": "His159", "chain": "A", "role": "Ligand coordinating catalytic mononuclear non-heme Fe(II)"},
+            {"residue": "His164", "chain": "A", "role": "Ligand coordinating catalytic mononuclear non-heme Fe(II)"},
+            {"residue": "Asp293", "chain": "A", "role": "Monodentate carboxylate ligand to catalytic Fe(II) (2-His-1-carboxylate triad)"},
+            {"residue": "Cys48, His50, Cys67, His70", "chain": "A", "role": "Rieske [2Fe-2S] iron-sulfur cluster ligands"}
         ],
         "incompatible_enzymes": [
             "TfdA (2,4-D alpha-ketoglutarate-dependent dioxygenase, EC 1.14.11.-)",
@@ -49,16 +49,16 @@ VERIFIED_ENZYME_CATALOG: Dict[str, Dict[str, Any]] = {
     "2,4-d": {
         "canonical_enzyme": "2,4-Dichlorophenoxyacetate/alpha-ketoglutarate dioxygenase (TfdA)",
         "ec_number": "EC 1.14.11.-",
-        "organism": "Cupriavidus necator JMP134 (formerly Alcaligenes eutrophus)",
-        "uniprot_accession": "P10085",
-        "pdb_structure": "1OGH (complex with Fe and alpha-ketoglutarate)",
+        "organism": "Cupriavidus pinatubonensis (strain JMP 134 / LMG 1197)",
+        "uniprot_accession": "P10088",
+        "pdb_structure": "No experimental crystal structure for P10088 (homology to TauD-family Fe(II)/alpha-KG dioxygenases)",
         "evidence_level": EnzymeEvidenceLevel.E1_EXPERIMENTALLY_VERIFIED.value,
         "cofactors_required": ["Non-Heme Fe(II)", "alpha-Ketoglutarate", "Ascorbate (reducing agent)", "O2"],
         "catalytic_residues": [
-            {"residue": "His214", "chain": "A", "role": "Fe(II) coordinating histidine ligand"},
-            {"residue": "Asp216", "chain": "A", "role": "Fe(II) coordinating carboxylate ligand"},
-            {"residue": "His262", "chain": "A", "role": "Fe(II) coordinating histidine ligand (facial triad)"},
-            {"residue": "Arg283", "chain": "A", "role": "Salt bridge to alpha-ketoglutarate C5 carboxylate"}
+            {"residue": "His114", "chain": "A", "role": "Fe(II) coordinating histidine ligand"},
+            {"residue": "Asp116", "chain": "A", "role": "Fe(II) coordinating carboxylate ligand"},
+            {"residue": "His263", "chain": "A", "role": "Fe(II) coordinating histidine ligand (2-His-1-carboxylate facial triad)"},
+            {"residue": "Arg274, Arg278", "chain": "A", "role": "Salt bridge / substrate carboxylate & alpha-KG binding residues"}
         ],
         "incompatible_enzymes": [
             "Dicamba O-demethylase (DMO)",
@@ -66,11 +66,11 @@ VERIFIED_ENZYME_CATALOG: Dict[str, Dict[str, Any]] = {
         ]
     },
     "chlorpyrifos": {
-        "canonical_enzyme": "Phosphotriesterase / Organophosphorus hydrolase (PTE / OpdA)",
+        "canonical_enzyme": "Phosphotriesterase / Organophosphorus hydrolase (PTE / Opd)",
         "ec_number": "EC 3.1.8.1",
-        "organism": "Pseudomonas diminuta / Agrobacterium radiobacter",
+        "organism": "Brevundimonas diminuta / Sphingobium fuliginis ATCC 27551",
         "uniprot_accession": "P0A434",
-        "pdb_structure": "1P6B, 1PSC",
+        "pdb_structure": "1HZY, 1PTA, 1P6B",
         "evidence_level": EnzymeEvidenceLevel.E1_EXPERIMENTALLY_VERIFIED.value,
         "cofactors_required": ["Binuclear Zn2+/Zn2+ or Co2+/Co2+ cluster", "H2O (nucleophile)"],
         "catalytic_residues": [
@@ -89,13 +89,13 @@ VERIFIED_ENZYME_CATALOG: Dict[str, Dict[str, Any]] = {
         "ec_number": "EC 3.8.1.8",
         "organism": "Pseudomonas sp. strain ADP",
         "uniprot_accession": "P72156",
-        "pdb_structure": "1P8C (amidohydrolase TIM-barrel homolog)",
+        "pdb_structure": "4V1X, 4V1Y (hexameric AtzA structure)",
         "evidence_level": EnzymeEvidenceLevel.E1_EXPERIMENTALLY_VERIFIED.value,
         "cofactors_required": ["Mononuclear Fe(II) or Zn(II)", "H2O (nucleophile)"],
         "catalytic_residues": [
             {"residue": "His66, His68", "chain": "A", "role": "Divalent metal coordinating ligands"},
-            {"residue": "Glu169", "chain": "A", "role": "General base activating water nucleophile"},
-            {"residue": "His243, Asp309", "chain": "A", "role": "Active site metal binding and proton relay"}
+            {"residue": "His276, Asp327", "chain": "A", "role": "Active site metal coordination and acid/base catalysis"},
+            {"residue": "Phe84, Asn328, Ser331", "chain": "A", "role": "Major determinants of atrazine substrate specificity"}
         ],
         "incompatible_enzymes": [
             "TfdA (EC 1.14.11.-)",
@@ -103,15 +103,15 @@ VERIFIED_ENZYME_CATALOG: Dict[str, Dict[str, Any]] = {
         ]
     },
     "dichlorvos": {
-        "canonical_enzyme": "Dichlorvos hydrolase / Organophosphate carboxylesterase",
-        "ec_number": "EC 3.1.8.1 / EC 3.1.1.2",
-        "organism": "Pseudomonas aeruginosa / Bacillus cereus",
-        "uniprot_accession": "P0A434 (homolog) / Q8KNG5",
-        "pdb_structure": "1P6B homolog",
+        "canonical_enzyme": "Organophosphate hydrolase / Phosphotriesterase (PTE homolog)",
+        "ec_number": "EC 3.1.8.1",
+        "organism": "Brevundimonas diminuta / Sphingobium fuliginis",
+        "uniprot_accession": "P0A434",
+        "pdb_structure": "1HZY / 1P6B",
         "evidence_level": EnzymeEvidenceLevel.E1_EXPERIMENTALLY_VERIFIED.value,
-        "cofactors_required": ["Divalent metal (Zn2+ / Mn2+) or Serine catalytic triad", "H2O"],
+        "cofactors_required": ["Binuclear divalent metal (Zn2+ / Co2+)", "H2O"],
         "catalytic_residues": [
-            {"residue": "Active site phosphoryl-binding cleft", "role": "Hydrolysis of vinyl phosphoester bond"}
+            {"residue": "His55, His57, Lys169, His201, His230, Asp301", "role": "Binuclear metal-activated water hydrolysis of vinyl phosphoester bond"}
         ],
         "incompatible_enzymes": [
             "Catechol 2,3-dioxygenase (CatB / C23O, EC 1.13.11.2)",

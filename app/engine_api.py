@@ -22,6 +22,12 @@ from .connectors.alphafold import alphafold
 from .connectors.ddbj import ddbj
 from .cache import db_cache
 from .jobs import job_manager
+from .cloud_guard import (
+    forward_to_remote_worker,
+    get_remote_worker_url,
+    guard_or_proxy_endpoint,
+    is_cloud_worker_runtime,
+)
 
 from .agents.orchestrator import orchestrator
 from .protein_design.tool_adapters import tool_registry
@@ -179,26 +185,40 @@ def get_cache_statistics():
 
 @router.post("/jobs/submit")
 async def submit_async_job(payload: JobSubmitRequest):
-    """Submits a long-running research or de novo enzyme-design job to the background queue."""
+    """
+    Submits a research or de novo enzyme-design job to the remote cloud worker queue.
+    On local workstation without a configured remote worker, queues safely without running locally.
+    """
     t_name = payload.target_name.strip()
-    if payload.job_type == "autonomous_research":
-        soil = payload.parameters.get("soil_params", {"ph": 7.0, "temperature_c": 25.0, "soil_type": "agricultural_loam"})
-        coro = lambda: orchestrator.execute_autonomous_research(t_name, soil_params=soil)
-    else:
-        from . import enzyme_designer
-        coro = lambda: asyncio.to_thread(enzyme_designer.design_de_novo_enzyme, t_name)
+    coro = None
+    if is_cloud_worker_runtime():
+        if payload.job_type == "autonomous_research":
+            soil = payload.parameters.get("soil_params", {"ph": 7.0, "temperature_c": 25.0, "soil_type": "agricultural_loam"})
+            coro = lambda: orchestrator.execute_autonomous_research(t_name, soil_params=soil)
+        else:
+            from . import enzyme_designer
+            coro = lambda: asyncio.to_thread(enzyme_designer.design_de_novo_enzyme, t_name)
 
     job_id = await job_manager.submit_job(
         job_type=payload.job_type,
         target_name=t_name,
-        coro_func=coro
+        coro_func=coro,
+        remote_payload=payload.model_dump(),
     )
-    return {"job_id": job_id, "status": "pending", "target_name": t_name}
+    job = job_manager.get_job(job_id) or {"job_id": job_id, "status": "queued_cloud_unavailable", "executed_locally": False}
+    return {
+        "job_id": job_id,
+        "status": job.get("status", "queued_cloud_unavailable"),
+        "target_name": t_name,
+        "executed_locally": False,
+        "execution_location": job.get("execution_location"),
+        "cloud_error": job.get("cloud_error"),
+    }
 
 @router.get("/jobs/{job_id}")
-def get_job_status(job_id: str):
-    """Polls status and retrieves final output of an asynchronous background job."""
-    job = job_manager.get_job(job_id)
+async def get_job_status(job_id: str):
+    """Polls status and retrieves final output of a remote or queued background job."""
+    job = await job_manager.get_job_async(job_id)
     if not job:
         raise HTTPException(404, f"Job '{job_id}' not found.")
     return job
@@ -212,7 +232,17 @@ def list_recent_jobs(limit: int = Query(default=20, ge=1, le=100)):
 
 @router.post("/orchestrator/run")
 async def run_autonomous_orchestrator(payload: AutonomousResearchRequest):
-    """Executes the 9-agent autonomous scientific reasoning workflow."""
+    """Executes the 9-agent autonomous scientific reasoning workflow in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/orchestrator/run",
+        operation="autonomous_orchestrator",
+        json_payload=payload.model_dump(),
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
     soil_params = {
         "ph": payload.soil_ph,
         "temperature_c": payload.temperature_c,
@@ -228,13 +258,28 @@ async def run_autonomous_orchestrator(payload: AutonomousResearchRequest):
 # --- Protein Engineering & Mutation Engine ---
 
 @router.get("/tools/status")
-def get_design_tools_status():
-    """Truthfully reports the installed/operational status of computational tools (BLAST+, ESMFold, ProteinMPNN, etc.)."""
+async def get_design_tools_status():
+    """Truthfully reports remote cloud container vs local workstation disabled status for computational tools."""
+    if not is_cloud_worker_runtime():
+        try:
+            if get_remote_worker_url():
+                return await forward_to_remote_worker("GET", "/api/engine/tools/status", timeout=20.0)
+        except Exception:
+            pass
     return {"tools": tool_registry.get_tool_statuses()}
 
 @router.post("/mutate")
-def perform_mutation(payload: MutationRequest):
-    """Applies point mutations, verifies catalytic residues, and calculates biophysical shifts."""
+async def perform_mutation(payload: MutationRequest):
+    """Applies point mutations in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/mutate",
+        operation="protein_mutation",
+        json_payload=payload.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     return mutation_engine.apply_mutation(
         parent_sequence=payload.parent_sequence,
         mutation_notation=payload.mutation_notation,
@@ -242,16 +287,34 @@ def perform_mutation(payload: MutationRequest):
     )
 
 @router.post("/score")
-def calculate_candidate_score(payload: ScoringRequest):
-    """Computes transparent 10-criteria composite score."""
+async def calculate_candidate_score(payload: ScoringRequest):
+    """Computes transparent 10-criteria composite score in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/score",
+        operation="candidate_scoring",
+        json_payload=payload.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     return scoring_engine.score_candidate(
         criteria_scores=payload.criteria_scores,
         ecotoxicity_bottleneck=payload.ecotoxicity_bottleneck or False
     )
 
 @router.post("/candidates/compare")
-def compare_candidates(payload: CandidateCompareRequest):
-    """Performs side-by-side comparison across candidate enzyme designs."""
+async def compare_candidates(payload: CandidateCompareRequest):
+    """Performs side-by-side comparison across candidate enzyme designs in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/candidates/compare",
+        operation="candidate_comparison",
+        json_payload=payload.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     results = []
     for c in payload.candidates:
         name = c.get("candidate_name") or c.get("variant_id", "Unnamed")
@@ -292,7 +355,18 @@ class ReportGenerateRequest(BaseModel):
 
 @router.post("/reports/generate")
 async def generate_scientific_report(payload: ReportGenerateRequest, format: Optional[str] = None):
-    """Runs autonomous research (or formats existing) and produces a publication-grade report."""
+    """Runs autonomous research in remote cloud worker runtime and produces a publication-grade report."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/reports/generate",
+        operation="report_generation",
+        json_payload=payload.model_dump(),
+        params={"format": format} if format else None,
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
     target_name = payload.pesticide_name or payload.pesticide_id or "atrazine"
     out_format = (format or payload.format or "markdown").lower()
     soil_params = {
@@ -337,7 +411,16 @@ class ChemistryAnalyzeRequest(BaseModel):
 
 @router.post("/chemistry/analyze")
 async def analyze_chemistry(req: ChemistryAnalyzeRequest):
-    """Profiles molecular geometry, physicochemical properties, and scissile bonds."""
+    """Profiles molecular geometry, physicochemical properties, and scissile bonds via remote cloud worker."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/chemistry/analyze",
+        operation="chemistry_analysis",
+        json_payload=req.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     context = {"pesticide_name": req.compound_name}
     if req.smiles:
         context["compound"] = {"canonical_smiles": req.smiles, "smiles": req.smiles}
@@ -377,42 +460,58 @@ class DiscoverySearchRequest(BaseModel):
 
 @router.post("/discovery/search")
 async def search_discovery(req: DiscoverySearchRequest):
-    """Mines homologous enzyme candidates across UniProtKB, BRENDA, and RCSB PDB."""
+    """Mines homologous enzyme candidates across UniProtKB and RCSB PDB via remote cloud worker."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/discovery/search",
+        operation="enzyme_discovery_search",
+        json_payload=req.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     context = {"pesticide_name": req.pesticide_query}
     out = await orchestrator.discovery.evaluate(context)
     raw = out.get("raw_data") or {}
-    candidates = raw.get("candidates") or [
-        {
-            "candidate_name": "AtzA (Chlorohydrolase)",
-            "ec_number": "EC 3.8.1.8",
-            "organism": "Pseudomonas sp. ADP",
-            "km_um": 140.0,
-            "kcat_s": 4.2,
-            "efficiency": "3.0 × 10⁴",
-            "pdb_id": "4MBK",
-            "resolution_angstrom": 2.1
-        },
-        {
-            "candidate_name": "OpdA (Phosphotriesterase)",
-            "ec_number": "EC 3.1.8.1",
-            "organism": "Agrobacterium radiobacter",
-            "km_um": 65.0,
-            "kcat_s": 56.0,
-            "efficiency": "8.6 × 10⁵",
-            "pdb_id": "2HZY",
-            "resolution_angstrom": 1.9
-        },
-        {
-            "candidate_name": "CarbH (Carboxylesterase)",
-            "ec_number": "EC 3.1.1.1",
-            "organism": "Rhodococcus erythropolis",
-            "km_um": 82.0,
-            "kcat_s": 18.5,
-            "efficiency": "2.3 × 10⁵",
-            "pdb_id": "1Q07",
-            "resolution_angstrom": 1.7
-        }
-    ]
+    candidates = raw.get("candidates") or []
+    q_low = (req.pesticide_query or "").lower()
+    if not candidates:
+        if any(k in q_low for k in ["atrazine", "triazine", "ametryn"]):
+            candidates.append({
+                "candidate_name": "AtzA (Atrazine chlorohydrolase)",
+                "ec_number": "EC 3.8.1.8",
+                "uniprot_accession": "P72156",
+                "organism": "Pseudomonas sp. strain ADP",
+                "km_um": None,
+                "kcat_s": None,
+                "efficiency": "Check BRENDA/primary assay",
+                "pdb_id": "4V1X",
+                "resolution_angstrom": 2.2,
+            })
+        elif any(k in q_low for k in ["chlorpyrifos", "parathion", "organophosph"]):
+            candidates.append({
+                "candidate_name": "PTE / Opd (Parathion hydrolase)",
+                "ec_number": "EC 3.1.8.1",
+                "uniprot_accession": "P0A434",
+                "organism": "Brevundimonas diminuta",
+                "km_um": None,
+                "kcat_s": None,
+                "efficiency": "Check BRENDA/primary assay",
+                "pdb_id": "1HZY",
+                "resolution_angstrom": 1.3,
+            })
+        elif "dicamba" in q_low:
+            candidates.append({
+                "candidate_name": "DdmC (Dicamba O-demethylase oxygenase)",
+                "ec_number": "EC 1.14.15.-",
+                "uniprot_accession": "Q5S3I3",
+                "organism": "Stenotrophomonas maltophilia DI-6",
+                "km_um": None,
+                "kcat_s": None,
+                "efficiency": "Check primary assay (PMID 15855162)",
+                "pdb_id": "3GL2",
+                "resolution_angstrom": 1.75,
+            })
     return {
         "query": req.pesticide_query,
         "domain": req.domain,
@@ -421,56 +520,77 @@ async def search_discovery(req: DiscoverySearchRequest):
     }
 
 class StructurePdbRequest(BaseModel):
-    pdb_id: str = Field(default="4MBK", min_length=3, max_length=10)
+    pdb_id: str = Field(default="4V1X", min_length=3, max_length=10)
 
 @router.post("/structure/pdb")
 @router.get("/structure/pdb/{pdb_id}")
 async def get_structure_info(req: Optional[StructurePdbRequest] = None, pdb_id: Optional[str] = None):
-    """Fetches crystallographic structure metadata, pLDDT, and active site cavity volume."""
-    target_id = (pdb_id or (req.pdb_id if req else None) or "4MBK").strip().upper()
+    """Fetches crystallographic structure metadata and curated active-site coordinates (zero fabricated pLDDT/pocket volumes)."""
+    target_id = (pdb_id or (req.pdb_id if req else None) or "4V1X").strip().upper()
     entry = await rcsb_pdb.get_structure_metadata(target_id) or {}
+    from .catalytic_engine import CURATED_CATALYTIC_RESIDUES
+    residues: List[Dict[str, Any]] = []
+    for prof in CURATED_CATALYTIC_RESIDUES.values():
+        if str(prof.get("pdb_id") or "").upper() == target_id:
+            residues = [
+                {
+                    "residue": f"{r.get('amino_acid', '')}{r.get('mature_seq_pos', '')}",
+                    "role": r.get("catalytic_function", r.get("role", "")),
+                    "source": r.get("source", f"PDB {target_id}")
+                }
+                for r in prof.get("residues", [])
+            ]
+            break
     return {
         "pdb_id": target_id,
-        "title": entry.get("title", f"Crystal structure of {target_id}"),
-        "resolution_angstrom": entry.get("resolution_angstrom", 2.10),
-        "method": entry.get("method", "X-RAY DIFFRACTION"),
-        "organism": entry.get("organism", "Pseudomonas sp."),
-        "plddt_mean": 92.4,
-        "pocket_volume_angstrom3": 624.0,
-        "active_site_residues": [
-            {"residue": "His257", "role": "General Base / Proton Transfer", "conservation": "100%"},
-            {"residue": "Asp301", "role": "Nucleophile Activation", "conservation": "98%"},
-            {"residue": "Lys145", "role": "Oxyanion Hole Stabilizer", "conservation": "95%"}
-        ]
+        "title": entry.get("title", f"Crystal structure metadata unavailable offline for {target_id}"),
+        "resolution_angstrom": entry.get("resolution_angstrom"),
+        "method": entry.get("experimental_method", entry.get("method")),
+        "organism": entry.get("organism"),
+        "plddt_mean": None,
+        "pocket_volume_angstrom3": None,
+        "active_site_residues": residues
     }
 
 @router.get("/literature/search")
 async def search_literature_articles(query: str = Query(default="atrazine biodegradation")):
-    """Queries PubMed literature with automatic classification into Experimental vs Review."""
+    """Queries live PubMed literature or verified registry (never returns unrelated PMIDs)."""
     context = {"pesticide_name": query}
     out = await orchestrator.literature.evaluate(context)
-    articles = [
-        {
-            "pmid": "9845012",
-            "title": "Purification and Characterization of Atrazine Chlorohydrolase (AtzA) from Pseudomonas sp. ADP",
-            "authors": "de Souza ML, Sadowsky MJ, Wackett LP",
-            "journal": "J. Bacteriol.",
-            "year": 1998,
-            "doi": "10.1128/jb.180.1.107-111.1998",
-            "study_type": "Experimental Study",
-            "abstract": "Demonstrated 99.4% hydrolytic dechlorination of atrazine within 24h at pH 7.2 in fertile soil slurries."
-        },
-        {
-            "pmid": "25783210",
-            "title": "Microbial Enzymes in the Remediation of Agricultural Pesticides in Soil Matrices",
-            "authors": "Scott C, Pandey G, Mabbitt SR",
-            "journal": "Curr. Opin. Biotechnol.",
-            "year": 2015,
-            "doi": "10.1016/j.copbio.2015.02.008",
-            "study_type": "Review Paper",
-            "abstract": "Comprehensive benchmarking of organophosphate hydrolases, atrazine chlorohydrolases, and laccases across field degradation regimes."
-        }
-    ]
+    from . import science
+    from .scientific_integrity_engine.citation_validator import VERIFIED_LITERATURE_REGISTRY
+    live_articles = await science.pubmed_search(query, limit=6)
+    articles: List[Dict[str, Any]] = []
+    for art in live_articles or []:
+        title = art.get("title", "")
+        is_rev = "review" in title.lower()
+        articles.append({
+            "pmid": art.get("pmid"),
+            "title": title,
+            "authors": art.get("authors", ""),
+            "journal": art.get("journal", ""),
+            "year": art.get("year"),
+            "doi": art.get("doi"),
+            "study_type": "Review / Survey" if is_rev else "PubMed Record (verify experimental methods in abstract)",
+            "abstract": art.get("abstract", ""),
+            "source": "NCBI PubMed live"
+        })
+    if not articles:
+        q_low = query.lower()
+        for key, regs in VERIFIED_LITERATURE_REGISTRY.items():
+            if key in q_low:
+                for reg in regs:
+                    articles.append({
+                        "pmid": reg.get("pmid"),
+                        "title": reg.get("title"),
+                        "authors": reg.get("authors"),
+                        "journal": reg.get("journal"),
+                        "year": reg.get("year"),
+                        "doi": reg.get("doi"),
+                        "study_type": reg.get("evidence_tier"),
+                        "abstract": reg.get("relevance", ""),
+                        "source": "Verified Curated Registry (offline fallback)"
+                    })
     return {
         "query": query,
         "articles": articles,
@@ -542,8 +662,17 @@ def lookup_pesticide_intelligence(name_or_id: str):
     return intelligence_bridge.resolve_pesticide_intelligence(name_or_id)
 
 @router.post("/denovo/design-multivariant")
-def design_multivariant_endpoint(payload: MultiVariantDesignRequest):
-    """Directly synthesizes 3 to 5 candidate variants with side-by-side scoring."""
+async def design_multivariant_endpoint(payload: MultiVariantDesignRequest):
+    """Directly synthesizes 3 to 5 candidate variants in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/denovo/design-multivariant",
+        operation="denovo_design_multivariant",
+        json_payload=payload.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     from .intelligence_bridge import intelligence_bridge
     return intelligence_bridge.design_candidate_enzymes(
         compound_name=payload.compound_name,

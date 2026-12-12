@@ -22,8 +22,8 @@ EXPASY_BENCHMARK_EC = {
         "cofactor_note": "Binds two catalytic divalent metal ions (Zn2+, Co2+, or Cd2+)",
         "cross_references": {
             "brenda": "https://www.brenda-enzymes.org/enzyme.php?ecno=3.1.8.1",
-            "uniprot": ["P0A434", "Q93BW1", "P0A433"],
-            "pdb": ["1DPT", "1P6B", "1HZY"]
+            "uniprot": ["P0A434", "P0A433"],
+            "pdb": ["1HZY", "1PTA", "1P6B", "2D2G"]
         }
     },
     "3.8.1.8": {
@@ -35,8 +35,8 @@ EXPASY_BENCHMARK_EC = {
         "cofactor_note": "Iron(II) or Zinc(II) metal center",
         "cross_references": {
             "brenda": "https://www.brenda-enzymes.org/enzyme.php?ecno=3.8.1.8",
-            "uniprot": ["P19921", "Q8GIK5"],
-            "pdb": ["2F7D", "2PUB"]
+            "uniprot": ["P72156", "Q8VS01"],
+            "pdb": ["4V1X", "4V1Y"]
         }
     },
     "1.14.11.2": {
@@ -48,7 +48,7 @@ EXPASY_BENCHMARK_EC = {
         "cofactor_note": "Non-heme Fe(II) center",
         "cross_references": {
             "brenda": "https://www.brenda-enzymes.org/enzyme.php?ecno=1.14.11.2",
-            "uniprot": ["P10085", "Q44252"],
+            "uniprot": ["P10088", "Q45423"],
             "pdb": ["1H0A"]
         }
     },

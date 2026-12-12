@@ -46,11 +46,11 @@ class EnzymeEvidenceGate:
             if missing_residues:
                 residues_verified = False
 
-        # Determine evidence level for specific pesticide
-        from ...pesticide_catalog import CATALOG
-        cat_entry = CATALOG.get(target_pesticide.lower().strip())
+        # Determine evidence level for specific pesticide (never trust quarantined stubs)
+        from ...pesticide_catalog import get_catalog_entry, is_catalog_enzyme_verified
+        cat_entry = get_catalog_entry(target_pesticide)
         is_known_pair = False
-        if cat_entry:
+        if cat_entry and is_catalog_enzyme_verified(cat_entry):
             primary_enz = [e.lower() for e in cat_entry.get("primary_enzymes", [])]
             if any(ec_number in pe or enzyme_name.lower() in pe for pe in primary_enz):
                 is_known_pair = True

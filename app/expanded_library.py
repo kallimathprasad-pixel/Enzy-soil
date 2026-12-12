@@ -32,13 +32,62 @@ if not DATA_PATH.exists():
 
 _CACHED_RECORDS: Optional[List[Dict[str, Any]]] = None
 
+def _normalize_submitted_record(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Preserve raw imported PPDB archive fields while replacing unsafe auto-verified
+    claims and generic class-template enzyme lists with quarantined provenance states.
+    """
+    rec = dict(raw)
+    cas_val = str(rec.get("cas") or "").strip()
+    smiles_val = str(rec.get("canonical_smiles") or "").strip()
+    formula_val = str(rec.get("formula") or "").strip()
+    mw_val = str(rec.get("molecular_weight") or "").strip()
+    try:
+        cid_val = int(rec.get("cid") or 0)
+    except Exception:
+        cid_val = 0
+
+    if smiles_val and formula_val and mw_val and cas_val and cid_val > 0:
+        vs_state = "VERIFIED"
+    elif cas_val or cid_val > 0:
+        vs_state = "PARTIALLY_VERIFIED"
+    else:
+        vs_state = "UNVERIFIED_CATALOG_STUB"
+
+    legacy_vs = rec.get("legacy_verification_status") or rec.get("verification_status", "")
+    rec["legacy_verification_status"] = legacy_vs or "VERIFIED_PPDB"
+    rec["legacy_primary_enzymes"] = list(rec.get("legacy_primary_enzymes") or rec.get("primary_enzymes") or [])
+    rec["legacy_secondary_enzymes"] = list(rec.get("legacy_secondary_enzymes") or rec.get("secondary_enzymes") or [])
+    rec["legacy_known_organisms"] = list(rec.get("legacy_known_organisms") or rec.get("known_organisms") or [])
+
+    rec["verification_status"] = vs_state
+    rec["identity_verification_status"] = vs_state
+    rec["structure_verified"] = bool(vs_state == "VERIFIED")
+    if vs_state != "VERIFIED":
+        rec["primary_enzymes"] = []
+        rec["secondary_enzymes"] = []
+        rec["known_organisms"] = []
+        rec["enzyme_verification_status"] = "QUARANTINED_GENERIC_TEMPLATE"
+
+    rec["source_provenance"] = {
+        "origin": "submitted_pesticides_784.json",
+        "catalog_id": rec.get("catalog_id"),
+        "ppdb_id": rec.get("ppdb_id"),
+        "ppdb_url": rec.get("ppdb_url"),
+        "legacy_verification_status": rec["legacy_verification_status"],
+        "audit_phase": "P0-A",
+    }
+    return rec
+
+
 def _load_records() -> List[Dict[str, Any]]:
     global _CACHED_RECORDS
     if _CACHED_RECORDS is not None:
         return _CACHED_RECORDS
     if DATA_PATH.exists():
         with open(DATA_PATH, "r", encoding="utf-8") as f:
-            _CACHED_RECORDS = json.load(f)
+            raw_items = json.load(f)
+        _CACHED_RECORDS = [_normalize_submitted_record(item) for item in raw_items]
     else:
         _CACHED_RECORDS = []
     return _CACHED_RECORDS

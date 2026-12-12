@@ -1,0 +1,25 @@
+# Google Cloud Run Jobs / Cloud Batch Scientific Worker Image
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    ENZYSOIL_EXECUTION_MODE=cloud_only \
+    ENZYSOIL_RUNTIME_ROLE=cloud_worker
+
+WORKDIR /app
+
+# Optional system bioinformatics CLI binaries for remote cloud containers
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ncbi-blast+ \
+    hmmer \
+    clustalo \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt requirements-cloud-worker.txt ./
+RUN pip install --no-cache-dir -r requirements-cloud-worker.txt
+
+COPY app ./app
+COPY enzysoil_intelligence ./enzysoil_intelligence
+COPY scripts ./scripts
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]

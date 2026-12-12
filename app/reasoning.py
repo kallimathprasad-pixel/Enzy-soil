@@ -54,47 +54,32 @@ def self_critique(pesticide: str, papers: List[Any], proteins: List[Any], compou
     }
 
 async def optional_ai_review(packet: Dict[str, Any]) -> Dict[str, Any]:
-    """Provides scientific review via external OpenAI API or on-device ESLM Deterministic Scientific Engine."""
-    if OPENAI_API_KEY:
-        try:
-            from openai import AsyncOpenAI
-            client = AsyncOpenAI(api_key=OPENAI_API_KEY)
-            response = await client.chat.completions.create(
-                model=OPENAI_MODEL, temperature=0.15, max_tokens=900,
-                messages=[
-                    {"role": "system", "content": "Critically review only supplied evidence. Separate records, literature claims and hypotheses. Never infer enzyme activity from similarity or docking. State counterarguments, uncertainty and validation steps. Never invent citations."},
-                    {"role": "user", "content": str(packet)}
-                ]
-            )
-            return {
-                "enabled": True,
-                "summary": response.choices[0].message.content,
-                "source": "OpenAI LLM",
-                "note": "AI-generated critical review; verify claims independently."
-            }
-        except Exception as exc:
-            pass
+    """Provide critical scientific review strictly via remote Cloud AI APIs (no local/deterministic fallback)."""
+    from .cloud_guard import CloudServiceUnavailableError, LocalComputeBlockedError
+    from .cloud_inference import cloud_inference_client
 
-    # On-device ESLM Deterministic Scientific Engine fallback
     try:
-        from .eslm.runtime.engine import DeterministicScientificEngine
-        engine = DeterministicScientificEngine()
-        user_msg = f"Critically review the biodegradation and enzyme design feasibility for {packet.get('compound_name', 'target compound')}."
-        review_text = await engine.generate_response(
-            messages=[{"role": "user", "content": user_msg}],
-            system_prompt="Scientific integrity review engine.",
-            variant_id="eslm-offline"
+        res = await cloud_inference_client.complete_text(
+            system_prompt=(
+                "Critically review only supplied evidence. Separate records, literature claims and hypotheses. "
+                "Never infer enzyme activity from similarity or docking. State counterarguments, uncertainty and "
+                "validation steps. Never invent citations."
+            ),
+            messages=[{"role": "user", "content": str(packet)}],
+            temperature=0.15,
+            max_tokens=900,
         )
         return {
             "enabled": True,
-            "summary": review_text[:1000] if review_text else "Deterministic scientific review completed under Zero Fabrication Policy.",
-            "source": "EnzySoil Language Model (ESLM on-device)",
-            "note": "Locally generated deterministic scientific critique; zero commercial LLM dependencies."
+            "summary": res.get("text"),
+            "source": f"Cloud LLM ({res.get('provider')}:{res.get('model')})",
+            "note": "AI-generated critical review via remote cloud API; verify claims independently.",
         }
-    except Exception as exc:
+    except (CloudServiceUnavailableError, LocalComputeBlockedError, Exception) as exc:
         return {
             "enabled": False,
+            "status": "cloud_unavailable",
             "summary": None,
-            "source": "None",
-            "note": f"Scientific review note: {type(exc).__name__}"
+            "source": "cloud_unavailable",
+            "note": f"Cloud AI review unavailable (local fallback disabled): {exc}",
         }

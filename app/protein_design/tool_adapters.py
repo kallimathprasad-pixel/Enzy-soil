@@ -9,6 +9,7 @@ from __future__ import annotations
 import shutil
 import importlib.util
 from typing import Dict, Any, List
+from ..cloud_guard import is_cloud_worker_runtime
 
 class ToolAdapterRegistry:
     """Manages external and integrated computational protein design tools."""
@@ -143,38 +144,58 @@ class ToolAdapterRegistry:
     ]
 
     def get_tool_statuses(self) -> List[Dict[str, Any]]:
-        """Inspects environment to truthfully determine operational availability of each design tool."""
+        """Report computational tool status truthfully; probe only inside cloud worker containers."""
+        cloud_worker = is_cloud_worker_runtime()
         statuses = []
         for t in self.TOOLS_CONFIG:
             is_installed = False
             details = ""
 
-            if t["python_module"]:
+            if not cloud_worker:
+                is_installed = False
+                details = (
+                    "Local MacBook execution disabled. Runs exclusively inside Google Cloud Batch / "
+                    "Cloud Run Jobs worker containers."
+                )
+            elif t["python_module"]:
                 spec = importlib.util.find_spec(t["python_module"])
                 if spec is not None:
                     is_installed = True
-                    details = f"Python package '{t['python_module']}' detected in active environment."
+                    details = f"Python package '{t['python_module']}' detected in remote cloud worker."
                 else:
-                    details = f"Python package '{t['python_module']}' not installed."
+                    details = f"Python package '{t['python_module']}' not installed in worker container."
             elif t["binary"]:
                 which_bin = shutil.which(t["binary"])
                 if which_bin:
                     is_installed = True
-                    details = f"Executable found at {which_bin}."
+                    details = f"Executable found at {which_bin} in remote cloud worker."
                 else:
-                    details = f"Binary '{t['binary']}' not found in system PATH."
+                    details = f"Binary '{t['binary']}' not found in remote worker PATH."
 
             statuses.append({
                 "tool_id": t["tool_id"],
                 "name": t["name"],
                 "category": t["category"],
                 "operational": is_installed,
-                "status": "Ready (Operational)" if is_installed else "Standby (Adapter Available)",
+                "local_execution_blocked": not cloud_worker,
+                "status": (
+                    "Ready (Cloud Worker)"
+                    if is_installed
+                    else ("Disabled Locally (Cloud Worker Required)" if not cloud_worker else "Not Installed in Cloud Worker")
+                ),
                 "license": t["license"],
                 "purpose": t["purpose"],
                 "environment_details": details,
-                "fallback_available": True,
-                "activation_instructions": f"Install {t['python_module'] or t['binary']} to activate direct local execution." if not is_installed else "Operational."
+                "fallback_available": False,
+                "activation_instructions": (
+                    "Deploy Dockerfile.worker to Cloud Run Jobs / Cloud Batch and configure ENZYSOIL_REMOTE_WORKER_URL."
+                    if not cloud_worker
+                    else (
+                        "Operational."
+                        if is_installed
+                        else f"Include {t['python_module'] or t['binary']} in cloud worker container image."
+                    )
+                ),
             })
         return statuses
 

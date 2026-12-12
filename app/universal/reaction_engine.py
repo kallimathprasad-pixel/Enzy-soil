@@ -7,6 +7,7 @@ RDKit is used for SMARTS matching when available; keyword fallback otherwise.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -199,21 +200,47 @@ REACTION_RULES: Dict[str, Dict[str, Any]] = {
         "uncertainty": "Persistent auxinic herbicide; degradation proceeds via slow aerobic co-metabolism",
     },
 
-    # 7c. Dithiocarbamate metal dissociation and hydrolytic cleavage (Mancozeb, Maneb, Zineb)
-    "DITHIOCARBAMATE_HYDROLYSIS": {
+    # 7c. Polymeric dithiocarbamate abiotic coordination-complex dissociation (Mancozeb, Maneb, Zineb)
+    # Kept strictly separate from downstream ETU secondary microbial oxidation.
+    "DITHIOCARBAMATE_ABIOTIC_DISSOCIATION": {
         "smarts": ["SC(=S)N", "NC(=S)[S-]", "C(=S)S"],
-        "keywords": ["dithiocarbamate", "mancozeb", "maneb", "zineb", "thiram", "ferbam", "metiram", "etu"],
+        "keywords": ["dithiocarbamate", "mancozeb", "maneb", "zineb", "thiram", "ferbam",
+                     "metiram", "propineb", "ziram", "ebdc"],
         "functional_group_trigger": "Dithiocarbamate",
-        "reaction_type": "Hydrolysis/Lyase",
-        "transformation_family": "Dithiocarbamate cleavage & CS2 elimination",
-        "enzyme_family": "Dithiocarbamate hydrolase / Carbon disulfide lyase",
-        "ec_number": "3.1.1.-",
-        "cofactors": ["H2O", "Mn2+", "Zn2+"],
-        "bond_broken": "C-S / C=S dithiocarbamate bond",
-        "bond_formed": "Ethylenethiourea (ETU) + Carbon disulfide (CS2)",
+        "reaction_type": "Abiotic Transformation",
+        "transformation_family": "Abiotic dithiocarbamate complex dissociation & CS2 release",
+        "enzyme_family": "None (abiotic aqueous chelate dissociation; no characterized parent-complex enzyme)",
+        "ec_number": "",
+        "cofactors": ["H2O"],
+        "bond_broken": "Metal-ligand coordination bonds and dithiocarbamate C-S / C=S linkages",
+        "bond_formed": "Ethylenethiourea (ETU), Carbon disulfide (CS2), and released Mn2+/Zn2+ ions (aqueous dissociation)",
         "product_smarts": None,
-        "confidence_base": 0.90,
-        "uncertainty": "Abiotic aqueous dissociation is rapid; microbial degradation targets ETU and CS2 metabolites",
+        "confidence_base": 0.78,
+        "uncertainty": (
+            "Initial transformation is predominantly abiotic aqueous coordination-complex dissociation "
+            "(not an experimentally established enzymatic hydrolysis); Mn2+ and Zn2+ are released structural ions, "
+            "not catalytic enzyme cofactors. Any downstream microbial oxidation of ETU is a separate subsequent step."
+        ),
+    },
+
+    # 7d. Downstream ETU metabolite oxidative desulfurization (separate from parent EBDC dissociation)
+    "ETU_MICROBIAL_OXIDATION": {
+        "smarts": ["C1CNC(=S)N1", "N1CCNC1=S"],
+        "keywords": ["ethylenethiourea", "etu", "imidazolidine-2-thione"],
+        "functional_group_trigger": "",
+        "reaction_type": "Oxidation",
+        "transformation_family": "Secondary microbial ETU oxidative desulfurization",
+        "enzyme_family": "Uncharacterized microbial enzyme (downstream ETU oxidation; proposed)",
+        "ec_number": "",
+        "cofactors": [],
+        "bond_broken": "ETU thiourea C=S bond (downstream metabolite step)",
+        "bond_formed": "Ethyleneurea (EU)",
+        "product_smarts": None,
+        "confidence_base": 0.55,
+        "uncertainty": (
+            "Secondary transformation applies only to liberated ethylenethiourea (ETU), separate from initial "
+            "Mancozeb/EBDC abiotic dissociation; responsible microbial enzymes and cofactors are uncharacterized."
+        ),
     },
 
     # 8. Nitrile hydrolysis
@@ -381,14 +408,55 @@ def _smarts_match_any(smiles: str, smarts_list: List[str]) -> bool:
 
 
 def _keyword_match_any(text: str, keywords: List[str]) -> bool:
-    text_lower = text.lower()
-    return any(kw.lower() in text_lower for kw in keywords)
+    """
+    Match keywords on alphanumeric token boundaries so unrelated chemical terms
+    do not cross-match as substrings (e.g., 'carbamate' never matches 'dithiocarbamate').
+    """
+    text_lower = (text or "").lower()
+    for kw in keywords:
+        kw_l = (kw or "").strip().lower()
+        if not kw_l:
+            continue
+        if re.search(rf"(?<![a-z0-9]){re.escape(kw_l)}(?![a-z0-9])", text_lower):
+            return True
+    return False
 
 
 def _fg_trigger_present(functional_groups: List[str], trigger: str) -> bool:
+    """Match functional-group trigger on token boundaries rather than raw substrings."""
     if not trigger:
         return False
-    return any(trigger.lower() in fg.lower() for fg in functional_groups)
+    trig_l = trigger.strip().lower()
+    pattern = rf"(?<![a-z0-9]){re.escape(trig_l)}(?![a-z0-9])"
+    return any(bool(re.search(pattern, str(fg).lower())) for fg in functional_groups)
+
+
+def _passes_elemental_prerequisite(rule_id: str, formula: str) -> bool:
+    """Reject rules requiring elements explicitly absent from a known molecular formula."""
+    if not formula or formula.strip() in ("Unknown", "N/A", ""):
+        return True
+    try:
+        from .chemical_balance import parse_formula
+        elem = parse_formula(formula)
+    except Exception:
+        return True
+    if not elem.to_dict():
+        return True
+
+    if rule_id == "CARBAMATE_HYDROLYSIS":
+        # Carbamate O-C(=O)-N requires >=2 O atoms and >=1 N atom
+        return elem.O >= 2 and elem.N >= 1
+    if rule_id in ("PYRETHROID_ESTER_HYDROLYSIS", "STROBILURIN_ESTER_CLEAVAGE", "ARYL_ETHER_CLEAVAGE", "O_DEMETHYLATION"):
+        return elem.O >= 1
+    if rule_id == "OP_HYDROLYSIS":
+        return elem.P >= 1 and (elem.O >= 1 or elem.S >= 1)
+    if rule_id == "DITHIOCARBAMATE_ABIOTIC_DISSOCIATION":
+        return elem.S >= 2 and elem.N >= 1
+    if rule_id == "ETU_MICROBIAL_OXIDATION":
+        return elem.S >= 1 and elem.N >= 2
+    if rule_id == "DEHALOGENATION":
+        return (elem.Cl + elem.Br + elem.F + elem.I) >= 1
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -444,6 +512,7 @@ def predict_reactions(
     """
     smiles = getattr(chemical_identity, "smiles", "") or ""
     compound_name = getattr(chemical_identity, "compound_name", "") or ""
+    formula = getattr(chemical_identity, "formula", "") or ""
     fgs = getattr(chemical_identity, "functional_groups", []) or []
     rbs = getattr(chemical_identity, "reactive_bonds", []) or []
 
@@ -452,14 +521,25 @@ def predict_reactions(
         classification = classify_compound(
             smiles,
             compound_name,
-            getattr(chemical_identity, "formula", "") or ""
+            formula,
         )
     elif not isinstance(classification, (list, tuple)):
         classification = [classification]
 
+    has_dithiocarbamate_marker = (
+        "dithiocarbamate" in compound_name.lower()
+        or any("dithiocarbamate" in str(x).lower() for x in (fgs + rbs))
+    )
+
     # Build class label text for keyword matching
     class_tokens = []
     for c in classification:
+        sub_l = str(getattr(c, "chemical_subclass", "") or "").lower()
+        props = getattr(c, "physicochemical_properties", None) or {}
+        smarts_ok = bool(props.get("smarts_match")) if isinstance(props, dict) else False
+        # Do not propagate unconfirmed classifier substring 'carbamate' hit on dithiocarbamate compounds
+        if has_dithiocarbamate_marker and sub_l == "insecticide:carbamate" and not smarts_ok:
+            continue
         if hasattr(c, "chemical_classes"):
             class_tokens.extend(c.chemical_classes)
         if hasattr(c, "functional_groups"):
@@ -476,6 +556,8 @@ def predict_reactions(
     predictions: List[ReactionPrediction] = []
 
     for rule_id, rule in REACTION_RULES.items():
+        if not _passes_elemental_prerequisite(rule_id, formula):
+            continue
         smarts_hit = _smarts_match_any(smiles, rule.get("smarts", []))
         keyword_hit = _keyword_match_any(search_text, rule.get("keywords", []))
         fg_hit = _fg_trigger_present(fgs + rbs, rule.get("functional_group_trigger", ""))

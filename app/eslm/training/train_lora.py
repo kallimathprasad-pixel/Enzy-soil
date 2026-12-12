@@ -69,53 +69,14 @@ def run_lora_training(
     dry_run: bool = True
 ) -> Dict[str, Any]:
     """
-    Executes or plans LoRA adapter training for Apple Silicon Metal.
-    If dry_run is True, validates training dataset integrity and prints training execution plan.
+    Local Apple Silicon / CPU LoRA training is disabled.
+    When dry_run=False or invoked outside a remote GPU training container, fails closed.
     """
-    root_dir = Path(__file__).resolve().parent.parent.parent.parent
-    ds_path = Path(dataset_path) if dataset_path else (root_dir / "data" / "training" / "enzysoil_instructions.jsonl")
-    out_dir = Path(output_dir) if output_dir else (root_dir / "models" / "adapters" / "eslm-v1")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    from ...cloud_guard import block_local_model_runtime
 
-    if not ds_path.exists():
-        from .dataset_generator import generate_enzysoil_instruction_dataset
-        ds_res = generate_enzysoil_instruction_dataset(ds_path)
-        logger.info("Auto-generated training dataset: %s", ds_res)
-
-    # Read and validate dataset
-    num_samples = 0
-    with open(ds_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                num_samples += 1
-
-    config = get_lora_config(base_model=base_model)
-    config_path = out_dir / "adapter_config.json"
-    with open(config_path, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
-
-    plan = {
-        "status": "planned" if dry_run else "executed",
-        "dataset_path": str(ds_path),
-        "dataset_samples": num_samples,
-        "adapter_output_dir": str(out_dir),
-        "config": config,
-        "mlx_command": (
-            f"python -m mlx_lm.lora --model {base_model} "
-            f"--train --data {ds_path.parent} "
-            f"--batch-size {config['batch_size']} "
-            f"--iters {num_samples * config['num_train_epochs']} "
-            f"--adapter-path {out_dir}"
-        ),
-        "peft_command": (
-            f"python train_peft.py --model_name_or_path {base_model} "
-            f"--dataset_path {ds_path} --output_dir {out_dir} "
-            f"--per_device_train_batch_size {config['batch_size']} "
-            f"--gradient_accumulation_steps {config['gradient_accumulation_steps']}"
-        )
-    }
-
-    return plan
+    if not dry_run:
+        block_local_model_runtime("Local LoRA fine-tuning (mlx_lm.lora / PEFT)")
+    block_local_model_runtime("Local ESLM LoRA pipeline (use Google Cloud Vertex AI / Cloud Batch GPU instead)")
 
 if __name__ == "__main__":
     import argparse

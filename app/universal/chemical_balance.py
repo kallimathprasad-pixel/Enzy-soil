@@ -175,21 +175,94 @@ class AtomBalanceResult:
     leaving_groups_subtracted: Dict[str, int]
     element_delta: Dict[str, int]
     error_message: Optional[str] = None
+    reaction_id: Optional[str] = None
+
+
+def _species_to_elements(token: str) -> ElementCount:
+    """Maps a co-reactant or byproduct name/formula token to elemental counts."""
+    clean = (token or "").strip()
+    if not clean:
+        return ElementCount()
+    low = clean.lower()
+    alias_map: Dict[str, ElementCount] = {
+        "h2o": ElementCount(H=2, O=1),
+        "water": ElementCount(H=2, O=1),
+        "o2": ElementCount(O=2),
+        "[o]": ElementCount(O=1),
+        "2[h]": ElementCount(H=2),
+        "[h]": ElementCount(H=1),
+        "h+": ElementCount(H=1),
+        "gsh": ElementCount(C=10, H=17, N=3, O=6, S=1),
+        "glutathione": ElementCount(C=10, H=17, N=3, O=6, S=1),
+        "nadh": ElementCount(H=2),
+        "nadph": ElementCount(H=2),
+        "nad+": ElementCount(),
+        "nadp+": ElementCount(),
+        "fad": ElementCount(),
+        "fadh2": ElementCount(H=2),
+        "fe2+": ElementCount(),
+        "zn2+": ElementCount(),
+        "mn2+": ElementCount(),
+        "atp": ElementCount(),
+    }
+    if low in alias_map:
+        return alias_map[low]
+    if clean in COMMON_LEAVING_GROUPS:
+        return COMMON_LEAVING_GROUPS[clean]
+    return parse_formula(clean)
+
+
+def _resolve_reaction_type(reaction_type: Optional[UniversalReactionType | str]) -> UniversalReactionType:
+    if isinstance(reaction_type, UniversalReactionType):
+        return reaction_type
+    if isinstance(reaction_type, str):
+        for r in UniversalReactionType:
+            if r.value.lower() == reaction_type.lower() or r.name.lower() == reaction_type.lower():
+                return r
+    return UniversalReactionType.ABIOTIC_TRANSFORMATION
 
 
 def verify_reaction_atom_balance(
     substrate_formula: str,
     product_formula: str,
-    reaction_type: UniversalReactionType,
-    leaving_group_name: Optional[str] = None
+    reaction_type: Optional[UniversalReactionType | str] = None,
+    leaving_group_name: Optional[str] = None,
+    *,
+    reaction_id: Optional[str] = None,
+    cofactors: Optional[List[str]] = None,
+    byproducts: Optional[List[str]] = None,
 ) -> AtomBalanceResult:
     """
     Verifies that elements are strictly conserved in a biochemical transformation.
+    Supports both typed ``UniversalReactionType`` calls and structured
+    ``cofactors`` / ``byproducts`` calls from ``evidence_gate.py``.
     """
+    resolved_type = _resolve_reaction_type(reaction_type)
     sub_elem = parse_formula(substrate_formula)
     prod_elem = parse_formula(product_formula)
-    co_elem = CO_REACTANTS.get(reaction_type, ElementCount())
+
+    if not sub_elem.to_dict() or not prod_elem.to_dict():
+        return AtomBalanceResult(
+            is_balanced=False,
+            substrate_formula=substrate_formula or "",
+            product_formula=product_formula or "",
+            reaction_type=resolved_type,
+            co_reactants_added={},
+            leaving_groups_subtracted={},
+            element_delta={},
+            error_message="Substrate or product molecular formula is empty or unparseable.",
+            reaction_id=reaction_id,
+        )
+
+    co_elem = CO_REACTANTS.get(resolved_type, ElementCount()) if cofactors is None else ElementCount()
+    if cofactors:
+        for cof in cofactors:
+            co_elem = co_elem + _species_to_elements(str(cof))
+
     leave_elem = COMMON_LEAVING_GROUPS.get(leaving_group_name, ElementCount()) if leaving_group_name else ElementCount()
+    if byproducts:
+        for bp in byproducts:
+            leave_elem = leave_elem + _species_to_elements(str(bp))
 
     reactants_total = sub_elem + co_elem
     products_total = prod_elem + leave_elem
@@ -205,12 +278,209 @@ def verify_reaction_atom_balance(
         is_balanced=is_balanced,
         substrate_formula=substrate_formula,
         product_formula=product_formula,
-        reaction_type=reaction_type,
+        reaction_type=resolved_type,
         co_reactants_added=co_elem.to_dict(),
         leaving_groups_subtracted=leave_elem.to_dict(),
         element_delta=delta,
-        error_message=err
+        error_message=err,
+        reaction_id=reaction_id,
     )
+
+
+_ESTER_SMILES_RE = re.compile(
+    r"(?:C\(=O\)O[Cc\[a-zA-Z]|O[Cc]\(=O\)|C\(=O\)S[Cc\[a-zA-Z]|S[Cc]\(=O\)|(?:[Cc1-9\]\)])OC\(=O\))"
+)
+_CARBOXYLIC_ACID_ONLY_RE = re.compile(r"C\(=O\)O(?:\)|$)|^OC\(=O\)")
+
+
+def _parse_smiles_graph(smiles_str: str) -> Tuple[List[Tuple[str, bool]], Dict[int, Dict[int, int]]]:
+    """
+    Lightweight SMILES topology parser extracting heavy atoms and bond orders.
+    Returns ``(atoms, adjacency)`` where each atom is ``(symbol, is_aromatic)``
+    and ``adjacency[u][v]`` is bond order (1, 2, 3, or 4 for aromatic bonds).
+    """
+    atoms: List[Tuple[str, bool]] = []
+    adj: Dict[int, Dict[int, int]] = {}
+    ring_opens: Dict[str, Tuple[int, Optional[int]]] = {}
+    stack: List[int] = []
+    prev_atom: Optional[int] = None
+    pending_bond: Optional[int] = None
+    two_char_elems = {"Cl", "Br", "Si", "Se", "As", "Mn", "Zn", "Fe", "Cu", "Ca", "Na", "Mg"}
+
+    def _add_edge(u: int, v: int, order: int) -> None:
+        adj.setdefault(u, {})[v] = order
+        adj.setdefault(v, {})[u] = order
+
+    i = 0
+    n = len(smiles_str)
+    while i < n:
+        ch = smiles_str[i]
+        if ch in " \t\r\n":
+            i += 1
+            continue
+        if ch == "(":
+            if prev_atom is not None:
+                stack.append(prev_atom)
+            i += 1
+            continue
+        if ch == ")":
+            if stack:
+                prev_atom = stack.pop()
+            pending_bond = None
+            i += 1
+            continue
+        if ch in "-=#:/\\.~":
+            if ch == "-":
+                pending_bond = 1
+            elif ch == "=":
+                pending_bond = 2
+            elif ch == "#":
+                pending_bond = 3
+            elif ch == ":":
+                pending_bond = 4
+            elif ch == ".":
+                prev_atom = None
+                pending_bond = None
+            i += 1
+            continue
+        if ch == "%" and i + 2 < n and smiles_str[i + 1:i + 3].isdigit():
+            rkey = smiles_str[i + 1:i + 3]
+            i += 3
+            if prev_atom is not None:
+                if rkey in ring_opens:
+                    open_atom, open_bond = ring_opens.pop(rkey)
+                    if open_atom != prev_atom:
+                        order = pending_bond or open_bond or (
+                            4 if (atoms[open_atom][1] and atoms[prev_atom][1]) else 1
+                        )
+                        _add_edge(open_atom, prev_atom, order)
+                else:
+                    ring_opens[rkey] = (prev_atom, pending_bond)
+                pending_bond = None
+            continue
+        if ch.isdigit():
+            rkey = ch
+            i += 1
+            if prev_atom is not None:
+                if rkey in ring_opens:
+                    open_atom, open_bond = ring_opens.pop(rkey)
+                    if open_atom != prev_atom:
+                        order = pending_bond or open_bond or (
+                            4 if (atoms[open_atom][1] and atoms[prev_atom][1]) else 1
+                        )
+                        _add_edge(open_atom, prev_atom, order)
+                else:
+                    ring_opens[rkey] = (prev_atom, pending_bond)
+                pending_bond = None
+            continue
+
+        sym = ""
+        is_arom = False
+        if ch == "[":
+            end = smiles_str.find("]", i + 1)
+            if end == -1:
+                break
+            inner = smiles_str[i + 1:end]
+            m = re.match(r"^\d*([A-Za-z][a-z]?)", inner)
+            sym = m.group(1) if m else "C"
+            is_arom = sym.islower()
+            i = end + 1
+        elif ch.isalpha():
+            if i + 1 < n and smiles_str[i:i + 2] in two_char_elems:
+                sym = smiles_str[i:i + 2]
+                i += 2
+            else:
+                sym = ch
+                is_arom = ch in "cnosp"
+                i += 1
+        else:
+            i += 1
+            continue
+
+        idx = len(atoms)
+        atoms.append((sym, is_arom))
+        adj.setdefault(idx, {})
+        if prev_atom is not None:
+            order = pending_bond if pending_bond is not None else (
+                4 if (is_arom and atoms[prev_atom][1]) else 1
+            )
+            _add_edge(prev_atom, idx, order)
+        prev_atom = idx
+        pending_bond = None
+
+    return atoms, adj
+
+
+def _has_aromatic_ring(smiles_str: str) -> bool:
+    """
+    Returns True when SMILES encodes a lowercase aromatic ring or a valid
+    conjugated Kekule aromatic ring (e.g. 6-membered alternating double/single bonds).
+    """
+    if not smiles_str:
+        return False
+
+    try:
+        from rdkit import Chem
+        mol = Chem.MolFromSmiles(smiles_str)
+        if mol is not None:
+            return any(atom.GetIsAromatic() for atom in mol.GetAtoms())
+    except ImportError:
+        pass
+
+    atoms, adj = _parse_smiles_graph(smiles_str)
+    if not atoms:
+        return False
+
+    arom_nodes = {idx for idx, (_, is_arom) in enumerate(atoms) if is_arom}
+    if len(arom_nodes) >= 5:
+        for start in arom_nodes:
+            stack: List[Tuple[int, int]] = [(start, -1)]
+            visited = set()
+            while stack:
+                node, parent = stack.pop()
+                if node in visited:
+                    return True
+                visited.add(node)
+                for nbr in adj.get(node, {}):
+                    if nbr in arom_nodes and nbr != parent:
+                        stack.append((nbr, node))
+
+    # Kekule 6-membered conjugated ring detection (3 alternating double bonds)
+    ring_eligible = {
+        idx for idx, (sym, _) in enumerate(atoms)
+        if sym.upper() in {"C", "N", "O", "S"} and len(adj.get(idx, {})) >= 2
+    }
+    for start in ring_eligible:
+        path = [start]
+        visited = {start}
+
+        def _dfs(curr: int, prev_order: Optional[int]) -> bool:
+            if len(path) == 6:
+                closing = adj.get(curr, {}).get(start)
+                if closing in (1, 2) and (prev_order is None or closing != prev_order):
+                    orders = [adj[path[k]][path[k + 1]] for k in range(5)] + [closing]
+                    return (
+                        orders == [2, 1, 2, 1, 2, 1]
+                        or orders == [1, 2, 1, 2, 1, 2]
+                    )
+                return False
+
+            for nbr, order in adj.get(curr, {}).items():
+                if nbr in ring_eligible and nbr not in visited and order in (1, 2):
+                    if prev_order is not None and order == prev_order:
+                        continue
+                    visited.add(nbr)
+                    path.append(nbr)
+                    if _dfs(nbr, order):
+                        return True
+                    path.pop()
+                    visited.remove(nbr)
+            return False
+
+        if _dfs(start, None):
+            return True
+
+    return False
 
 
 def validate_chemical_plausibility(
@@ -227,15 +497,13 @@ def validate_chemical_plausibility(
     4. Rejects compounds without ester bonds claiming serine esterase hydrolysis.
     """
     errors = []
-    c_lower = compound_name.lower().strip()
-    p_lower = proposed_pathway_summary.lower()
+    p_lower = (proposed_pathway_summary or "").lower()
+    smiles_str = (smiles or "").strip()
     elem = parse_formula(formula)
 
     # 1. Catechol / Beta-ketoadipate ring cleavage requirement
     if "catechol" in p_lower or "beta-ketoadipate" in p_lower or "ring cleavage" in p_lower:
-        # Must have an aromatic benzene ring (represented in SMILES by lowercase 'c')
-        has_aromatic_ring = smiles.count("c") >= 6 or any(k in smiles for k in ["c1", "c2", "c3", "c4"])
-        if not has_aromatic_ring:
+        if not _has_aromatic_ring(smiles_str):
             errors.append(
                 f"Chemical Impossibility: '{compound_name}' is non-aromatic. "
                 "Cannot undergo catechol formation or beta-ketoadipate ortho/meta ring cleavage without a benzene ring."
@@ -258,11 +526,13 @@ def validate_chemical_plausibility(
             )
 
     # 4. Serine esterase requirement
-    if "serine esterase" in p_lower or "ester hydrolysis" in p_lower:
-        has_ester = ("C(=O)O" in smiles or "OC(=O)" in smiles or "C(=O)S" in smiles) and not ("C(=O)O[H]" in smiles or "C(=O)OH" in smiles)
-        if not has_ester and ("amine" in smiles or "acid" in smiles):
-            # Check if only carboxylic acid exists (not an ester)
-            if "C(=O)O" in smiles and ("Cl" in smiles or "N" in smiles) and not any(k in smiles for k in ["OCC", "OC1", "OC2"]):
-                pass
+    if ("serine esterase" in p_lower or "ester hydrolysis" in p_lower) and smiles_str:
+        has_ester = bool(_ESTER_SMILES_RE.search(smiles_str))
+        is_acid_without_ester = bool(_CARBOXYLIC_ACID_ONLY_RE.search(smiles_str)) and not has_ester
+        if not has_ester or is_acid_without_ester:
+            errors.append(
+                f"Chemical Impossibility: '{compound_name}' lacks an ester linkage in SMILES '{smiles_str}'. "
+                "Serine esterase / ester hydrolysis is chemically unsupported."
+            )
 
     return len(errors) == 0, errors

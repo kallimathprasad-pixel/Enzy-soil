@@ -38,15 +38,42 @@ class BoundedAgentLoop:
         self,
         user_message: str,
         conversation_id: str,
-        model: str = "eslm-1.5b",
+        model: str = "gemini-2.5-flash",
         research_mode: str = "autonomous_research",
         user_preferences: Optional[Dict[str, Any]] = None,
         cancellation_event: Optional[asyncio.Event] = None
     ) -> AsyncGenerator[str, None]:
         """
-        Executes a complete reasoning turn, yielding formatted SSE strings
-        directly to the HTTP StreamingResponse.
+        Executes a complete reasoning turn inside a Cloud Worker runtime,
+        yielding formatted SSE strings directly to the HTTP StreamingResponse.
+        Fails closed when running outside cloud worker runtime or when Cloud AI fails.
         """
+        from ..cloud_guard import (
+            CloudServiceUnavailableError,
+            LocalComputeBlockedError,
+            is_cloud_worker_runtime,
+            reject_local_model_identifier,
+        )
+        from ..cloud_inference import cloud_inference_client
+
+        try:
+            active_model = reject_local_model_identifier(model)
+        except LocalComputeBlockedError as exc:
+            yield format_sse_event("error", {"error_code": "LOCAL_COMPUTE_BLOCKED", "message": str(exc), "recoverable": False})
+            yield format_sse_event("message_complete", {"status": "blocked", "executed_locally": False})
+            return
+
+        if not is_cloud_worker_runtime():
+            yield format_sse_event(
+                "error",
+                {
+                    "error_code": "CLOUD_UNAVAILABLE",
+                    "message": "EAIE local loop execution is blocked on workstation hardware; use remote Cloud Run worker.",
+                    "recoverable": True,
+                },
+            )
+            yield format_sse_event("message_complete", {"status": "cloud_unavailable", "executed_locally": False})
+            return
         clean_text = sanitize_user_message(user_message)
         user_msg_id = f"msg-user-{uuid.uuid4().hex[:8]}"
         asst_msg_id = f"msg-asst-{uuid.uuid4().hex[:8]}"
@@ -249,10 +276,10 @@ class BoundedAgentLoop:
                 "tasks": [t.dict() for t in plan.tasks]
             })
 
-        # 6. Stream Final Scientific Response via ESLM
+        # 6. Stream Final Scientific Response strictly via Cloud AI APIs (no ESLM/local fallback)
         full_response_text = ""
         system_prompt = (
-            "You are EnzySoil Language Model (ESLM), a principal computational biologist, "
+            "You are EnzySoil Cloud AI, a principal computational biologist, "
             "protein engineering specialist, and soil biochemist. "
             "Present rigorous, evidence-grounded scientific responses using Markdown, LaTeX math ($...$ or \\(...\\)), "
             "and clear structural references. Emphasize catalytic site preservation and cite specific evidence. "
@@ -271,17 +298,25 @@ class BoundedAgentLoop:
             {"role": "user", "content": f"User Objective:\n{clean_text}\n\nEvidence Collected from Scientific Tools:\n{tool_context_summary}"}
         ]
 
-        from ..eslm.runtime.engine import eslm_inference_engine
-        active_variant = model if model.startswith("eslm-") else "eslm-1.5b"
-
-        async for chunk in eslm_inference_engine.stream_chat(
-            messages=messages,
-            system_prompt=system_prompt,
-            variant_id=active_variant,
-            temperature=0.2
-        ):
-            full_response_text += chunk
-            yield format_sse_event("text_delta", {"delta": chunk})
+        try:
+            async for chunk in cloud_inference_client.stream_chat(
+                messages=messages,
+                system_prompt=system_prompt,
+                model=active_model,
+                temperature=0.2,
+            ):
+                full_response_text += chunk
+                yield format_sse_event("text_delta", {"delta": chunk})
+        except (CloudServiceUnavailableError, LocalComputeBlockedError) as exc:
+            yield format_sse_event("error", {"error_code": "CLOUD_UNAVAILABLE", "message": str(exc), "recoverable": True})
+            yield format_sse_event("message_complete", {
+                "conversation_id": conversation_id,
+                "message_id": asst_msg_id,
+                "tools_executed": tool_call_count,
+                "status": "cloud_unavailable",
+                "executed_locally": False,
+            })
+            return
 
         # 7. Self-Evaluation & Limitations Disclaimer
         critique = decision_engine.evaluate_final_synthesis(clean_text, executed_tool_records, full_response_text)
@@ -299,7 +334,7 @@ class BoundedAgentLoop:
             metadata={
                 "tools_executed": tool_call_count,
                 "planning_cycles": planning_cycle,
-                "model_used": active_variant
+                "model_used": active_model
             }
         )
 

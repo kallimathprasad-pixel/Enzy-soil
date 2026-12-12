@@ -10,6 +10,17 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import APP_NAME
+from .cloud_guard import (
+    CloudServiceUnavailableError,
+    LocalComputeBlockedError,
+    forward_to_remote_worker,
+    get_cloud_posture,
+    get_remote_worker_url,
+    guard_or_proxy_endpoint,
+    is_cloud_worker_runtime,
+    reject_local_model_identifier,
+)
+from .cloud_inference import _default_cloud_model
 from .schemas import ResearchRequest, SearchRequest, SequenceFilterRequest, EnzymeDesignRequest
 from . import db
 from . import science, agent, reasoning, enzyme_designer
@@ -31,6 +42,7 @@ BASE_DIR = Path(__file__).resolve().parent
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
+    db.ensure_discovery_denovo_schema()
     yield
 
 app = FastAPI(
@@ -178,6 +190,44 @@ PATHWAYS_REFERENCE = {
                 {"step": 3, "reaction": "Haloalkanoate dehalogenation", "enzyme": "Haloalkanoate dehalogenase (EC 3.8.1.3)", "substrate": "Dichloroacetic acid", "product": "Glyoxylic acid + 2 Cl-"},
                 {"step": 4, "reaction": "Central assimilation & mineralization", "enzyme": "Glyoxylate transaminase / Phosphatases", "substrate": "Glyoxylic acid & DMP", "product": "Glycine, Formate, CO2, and Inorganic Phosphate (Pi)"}
             ]
+        },
+        {
+            "pesticide": "Fluopyram",
+            "category": "Benzamide SDHI fungicide (Aerobic Soil — Regulatory Metabolism)",
+            "steps": [
+                {"step": 1, "reaction": "Oxidative hydroxylation", "enzyme": "uncharacterized microbial oxidoreductase [proposed]", "substrate": "Fluopyram", "product": "Fluopyram-7-hydroxy (M08) [detected — FAO/JMPR & EFSA]", "confidence": "high", "ec_number": None},
+                {"step": 2, "reaction": "Amide / ethylene-bridge cleavage", "enzyme": "uncharacterized microbial enzyme [proposed]", "substrate": "Fluopyram", "product": "Fluopyram-benzamide (BZM) [detected — FAO/JMPR & EFSA]", "confidence": "high", "ec_number": None},
+                {"step": 3, "reaction": "Oxidative cleavage to pyridyl-carboxylic acid", "enzyme": "uncharacterized microbial enzyme [proposed]", "substrate": "Fluopyram", "product": "3-chloro-5-(trifluoromethyl)pyridine-2-carboxylic acid (PCA) [detected]", "confidence": "high", "ec_number": None},
+                {"step": 4, "reaction": "Methylsulfinyl substitution", "enzyme": "uncharacterized microbial enzyme [proposed]", "substrate": "3-chloro-5-(trifluoromethyl)pyridine-2-carboxylic acid (PCA)", "product": "3-(methylsulfinyl)-5-(trifluoromethyl)pyridine-2-carboxylic acid [detected <=1% AR]", "confidence": "medium", "ec_number": None}
+            ]
+        },
+        {
+            "pesticide": "Lindane",
+            "category": "Organochlorine hexachlorocyclohexane (Sphingobium indicum UT26)",
+            "steps": [
+                {"step": 1, "reaction": "Two-step E2 dehydrochlorination", "enzyme": "LinA (Gamma-HCH dehydrochlorinase, UniProt P51697, PDB 3A76)", "substrate": "Gamma-HCH (Lindane)", "product": "1,3,4,6-Tetrachloro-1,4-cyclohexadiene + 2 Cl-"},
+                {"step": 2, "reaction": "Two-step hydrolytic dehalogenation", "enzyme": "LinB (Haloalkane dehalogenase, UniProt D4Z2G1, PDB 1CV2)", "substrate": "1,3,4,6-Tetrachloro-1,4-cyclohexadiene", "product": "2,5-Dichloro-2,5-cyclohexadiene-1,4-diol + 2 Cl-"},
+                {"step": 3, "reaction": "Dehydrogenation & reductive dechlorination", "enzyme": "LinC / LinD", "substrate": "2,5-Dichloro-2,5-cyclohexadiene-1,4-diol", "product": "Chlorohydroquinone -> Hydroquinone"},
+                {"step": 4, "reaction": "Hydroquinone ring cleavage (LinE / LinF)", "enzyme": "LinE (Chlorohydroquinone dioxygenase) / LinF", "substrate": "Hydroquinone", "product": "Maleylacetate -> Beta-ketoadipate -> Succinyl-CoA + Acetyl-CoA"}
+            ]
+        },
+        {
+            "pesticide": "Carbaryl",
+            "category": "N-methylcarbamate insecticide",
+            "steps": [
+                {"step": 1, "reaction": "Carbamate ester hydrolysis", "enzyme": "Carbaryl hydrolase (CehA, UniProt Q8RR61, EC 3.1.1.-)", "substrate": "Carbaryl", "product": "1-Naphthol + Methylamine + CO2"},
+                {"step": 2, "reaction": "1-Naphthol hydroxylation", "enzyme": "1-Naphthol 2-hydroxylase (EC 1.14.13.-)", "substrate": "1-Naphthol", "product": "1,2-Dihydroxynaphthalene"},
+                {"step": 3, "reaction": "Salicylate / gentisate catabolism", "enzyme": "Naphthalene/salicylate ring-cleaving dioxygenases (in adapted bacterial strains)", "substrate": "1,2-Dihydroxynaphthalene", "product": "Salicylate -> Pyruvate + Fumarate"}
+            ]
+        },
+        {
+            "pesticide": "Acetochlor",
+            "category": "Chloroacetanilide herbicide (Bacterial N-dealkylation & EFSA Soil Degradates)",
+            "steps": [
+                {"step": 1, "reaction": "Oxidative N-dealkylation (Bacterial isolate DC-6)", "enzyme": "CndABC N-alkylformylase system (UniProt X5CY81, PMID 24928877)", "substrate": "Acetochlor", "product": "2-Chloro-N-(2-ethyl-6-methylphenyl)acetamide (CMEPA) + Aldehyde"},
+                {"step": 2, "reaction": "Nucleophilic substitution & sulfoxidation (Soil Regulatory Studies)", "enzyme": "uncharacterized microbial enzyme [proposed]", "substrate": "Acetochlor", "product": "Acetochlor ethanesulfonic acid (ESA) & oxanilic acid (OA)"},
+                {"step": 3, "reaction": "Downstream soil mineralization assessment", "enzyme": "insufficient evidence [no single-enzyme complete mineralization pathway verified]", "substrate": "Acetochlor ESA / OA", "product": "insufficient evidence (persistent polar groundwater degradates)"}
+            ]
         }
     ]
 }
@@ -188,7 +238,15 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": APP_NAME, "version": "3.0.0"}
+    posture = get_cloud_posture()
+    return {
+        "status": "ok",
+        "app": APP_NAME,
+        "version": "3.0.0",
+        "execution_mode": posture["execution_mode"],
+        "local_compute_disabled": True,
+        "cloud_posture": posture,
+    }
 
 @app.get("/api/pesticides/presets")
 def get_pesticide_presets():
@@ -236,7 +294,16 @@ def get_cocktail_presets():
 
 @app.post("/api/denovo/design")
 @app.post("/api/pesticides/design-enzyme")
-def design_enzyme_endpoint(payload: EnzymeDesignRequest):
+async def design_enzyme_endpoint(payload: EnzymeDesignRequest):
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/denovo/design",
+        operation="de_novo_design",
+        json_payload=payload.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
     return enzyme_designer.design_de_novo_enzyme(
         compound_name=payload.compound_name,
         formula=payload.formula or "",
@@ -250,7 +317,9 @@ def design_enzyme_endpoint(payload: EnzymeDesignRequest):
     )
 
 def get_all_pathways():
-    """Build complete biodegradation pathways for all pesticides in the catalog."""
+    """Build scientifically conservative transformation profiles across catalog pesticides without generic TCA templates."""
+    from .discovery.conservative_pathway import CONSERVATIVE_PATHWAY_REGISTRY, build_conservative_pathway_sync
+
     curated_map = {p["pesticide"].strip().lower(): p for p in PATHWAYS_REFERENCE.get("pathways", [])}
     all_pathways = list(PATHWAYS_REFERENCE.get("pathways", []))
 
@@ -259,68 +328,41 @@ def get_all_pathways():
         if name.strip().lower() in curated_map or key.strip().lower() in curated_map:
             continue
 
+        cpw = build_conservative_pathway_sync(name, environment="soil")
         chem_class = p.get("chemical_class", "Agricultural Xenobiotic")
-        enzymes = p.get("primary_enzymes", ["Broad-spectrum hydrolase / monooxygenase"])
-        primary_enz = enzymes[0] if enzymes else "Microbial biodegradation enzyme"
-        sec_enz = p.get("secondary_enzymes", ["Secondary oxygenase / hydrolase"])
-        sec_enz_name = sec_enz[0] if sec_enz else "Downstream ring-cleaving dioxygenase"
-        bonds = p.get("target_bonds", "Scissile covalent bonds")
         metabs = p.get("toxic_metabolites", [])
-        primary_product = metabs[0] if metabs else "Primary hydrolyzed / oxidized metabolite"
-
-        smiles = p.get("canonical_smiles", "")
-        topo = MolecularStructureParser.analyze_smiles_topology(smiles)
-        is_aromatic = topo.get("has_aromatic_rings", False)
-
-        if is_aromatic:
-            step_3 = {
-                "step": 3,
-                "reaction": "Ring fission & aliphatic conversion",
-                "enzyme": "Ring-cleaving dioxygenase / hydrolase (EC 1.13.11.- / EC 3.5.-)",
-                "substrate": "Hydroxylated core intermediate",
-                "product": "Aliphatic dicarboxylic acids & polar organic fragments"
-            }
-            step_4 = {
-                "step": 4,
-                "reaction": "Krebs cycle assimilation & mineralization",
-                "enzyme": "Beta-ketoadipate pathway multi-enzyme complex",
-                "substrate": "Aliphatic dicarboxylic acids",
-                "product": "Succinate + Acetate + CO2 + H2O (Full Mineralization)"
-            }
+        bonds = p.get("target_bonds", "Unverified target bond")
+        if cpw.get("status") == "evidence_supported" and cpw.get("pathway"):
+            steps = [
+                {
+                    "step": s.get("step"),
+                    "reaction": s.get("reaction"),
+                    "enzyme": f"{s.get('enzyme')} [{s.get('enzyme_status', 'proposed')}]",
+                    "substrate": s.get("substrate"),
+                    "product": f"{s.get('product')} [{s.get('product_status', 'detected')}]",
+                    "confidence": s.get("confidence"),
+                    "evidence": s.get("evidence"),
+                }
+                for s in cpw["pathway"]
+            ]
+            summary = cpw.get("notes") or p.get("primary_degradation_pathway", f"Evidence-supported soil transformation for {name}.")
         else:
-            step_3 = {
-                "step": 3,
-                "reaction": "Aliphatic chain dehalogenation & functionalization",
-                "enzyme": "Dehalogenase / Hydrolytic enzymes (EC 3.8.1.- / EC 3.1.-)",
-                "substrate": primary_product,
-                "product": "Polar linear aliphatic carboxylic acids"
-            }
-            step_4 = {
-                "step": 4,
-                "reaction": "Central metabolism assimilation & mineralization",
-                "enzyme": "Central carbon & phosphate metabolism enzymes",
-                "substrate": "Polar linear aliphatic carboxylic acids",
-                "product": "Pyruvate + Formate + CO2 + Inorganic ions"
-            }
-
-        steps = [
-            {
-                "step": 1,
-                "reaction": f"Primary {bonds.split(' (')[0].split(' and ')[0]} cleavage",
-                "enzyme": primary_enz,
-                "substrate": name,
-                "product": primary_product
-            },
-            {
-                "step": 2,
-                "reaction": "Metabolite functionalization & dealkylation",
-                "enzyme": sec_enz_name,
-                "substrate": primary_product,
-                "product": "Hydroxylated / dealkylated core intermediate"
-            },
-            step_3,
-            step_4
-        ]
+            primary_prod = metabs[0] if metabs else f"insufficient evidence (experimental metabolite profile unavailable for {name})"
+            steps = [
+                {
+                    "step": 1,
+                    "reaction": f"Proposed bond susceptibility: {bonds.split(' (')[0]}" if metabs else "insufficient evidence",
+                    "enzyme": "uncharacterized microbial enzyme [proposed]" if metabs else "enzyme unknown [insufficient evidence]",
+                    "substrate": name,
+                    "product": f"{primary_prod} [{'proposed' if metabs else 'insufficient evidence'}]",
+                    "confidence": "low",
+                    "evidence": "catalog metadata (regulatory/experimental step confirmation pending)",
+                }
+            ]
+            summary = (
+                p.get("primary_degradation_pathway")
+                or f"Conservative assessment for {name}: complete mineralization and generic ring-cleavage/TCA cycle steps are NOT inferred without primary experimental or regulatory proof."
+            )
 
         all_pathways.append({
             "pesticide": name,
@@ -328,13 +370,23 @@ def get_all_pathways():
             "formula": p.get("formula", ""),
             "smiles": p.get("canonical_smiles", ""),
             "steps": steps,
-            "summary": p.get("primary_degradation_pathway", f"Enzymatic transformation cascade of {name} in aerobic soil environments.")
+            "complete_mineralization_demonstrated": bool(cpw.get("complete_mineralization_demonstrated", False)),
+            "pathway_quality": cpw.get("pathway_quality"),
+            "summary": summary,
         })
 
     return all_pathways
 
 @app.get("/api/pathways/reference")
-def get_pathways_reference():
+async def get_pathways_reference():
+    remote = await guard_or_proxy_endpoint(
+        "GET",
+        "/api/pathways/reference",
+        operation="catalog_pathway_batch",
+    )
+    if remote is not None:
+        return remote
+
     return {
         "enzyme_classes": PATHWAYS_REFERENCE.get("enzyme_classes", []),
         "pathways": get_all_pathways()
@@ -342,6 +394,16 @@ def get_pathways_reference():
 
 @app.post("/api/research")
 async def research(payload: ResearchRequest):
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/research",
+        operation="research_pipeline",
+        json_payload=payload.model_dump(),
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
     pesticide_list = payload.get_pesticide_list()
     is_cocktail = len(pesticide_list) > 1 or payload.analysis_mode == "cocktail"
     request_data = payload.model_dump()
@@ -374,14 +436,84 @@ async def research(payload: ResearchRequest):
         papers, paper_qc = science.filter_records(papers, c_name, ("title", "journal"))
         proteins, protein_qc = science.filter_records(proteins, c_name, ("protein", "organism", "accession"))
 
+        import uuid
+        from .discovery import (
+            DecisionCase,
+            analyze_reaction_rate_improvements,
+            evaluate_discovery_decision,
+            run_natural_enzyme_discovery,
+        )
+        from .denovo import run_nine_stage_denovo_design
+
+        disc_bundle = await run_natural_enzyme_discovery(c_name, allow_live_network=True, use_curated_registry=True)
+        chem_ver = disc_bundle["chemical_verification"]
+        audit_obj = disc_bundle["search_audit"]
+        cands = disc_bundle["candidates"]
+        rej_cands = disc_bundle["rejected_candidates"]
+        decision_obj = evaluate_discovery_decision(chem_ver, audit_obj, cands, rej_cands)
+        lead_cand = cands[0] if cands else None
+        rate_obj = analyze_reaction_rate_improvements(
+            chem_ver.resolved_name or c_name,
+            lead_cand,
+            soil_env={"ph": body.ph, "temperature_c": body.temperature_c, "organic_matter_percent": body.organic_matter_percent, "concentration": body.concentration} if "body" in locals() else None,
+        )
+
+        nine_stage_dnv = None
+        if decision_obj.decision_case == DecisionCase.CASE_C_NO_NATURAL_FOUND:
+            nine_stage_dnv = await run_nine_stage_denovo_design(
+                chem_ver.resolved_name or c_name,
+                chemical_verification=chem_ver,
+                trigger_case="CASE_C_NO_NATURAL_FOUND",
+                discovery_summary=decision_obj.banner_message,
+            )
+
+        disc_session_id = f"disc_{uuid.uuid4().hex[:12]}"
+        try:
+            db.save_discovery_session(
+                session_id=disc_session_id,
+                compound_query=c_name,
+                chemical_verification=chem_ver.to_dict(),
+                search_audit=audit_obj.to_dict(),
+                decision=decision_obj.to_dict(),
+                candidates=[c.to_dict() for c in cands],
+                rejected_candidates=[r.to_dict() for r in rej_cands],
+                rate_improvement=rate_obj.to_dict(),
+            )
+            if nine_stage_dnv:
+                db.save_denovo_workflow_session(f"dnv_{uuid.uuid4().hex[:12]}", nine_stage_dnv, session_id=disc_session_id)
+        except Exception as _db_exc:
+            logger.debug("Discovery persistence skipped: %s", _db_exc)
+
+        pubchem["discovery_session_id"] = disc_session_id
+        pubchem["natural_enzyme_discovery"] = {
+            "session_id": disc_session_id,
+            "chemical_verification": chem_ver.to_dict(),
+            "search_audit": audit_obj.to_dict(),
+            "candidates": [c.to_dict() for c in cands],
+            "rejected_candidates": [r.to_dict() for r in rej_cands],
+            "literature_records": disc_bundle["literature_records"],
+            "rhea_reactions": disc_bundle["rhea_reactions"],
+            "kegg_records": disc_bundle["kegg_records"],
+            "pdb_hits": disc_bundle["pdb_hits"],
+        }
+        pubchem["discovery_decision"] = decision_obj.to_dict()
+        pubchem["rate_improvement_analysis"] = rate_obj.to_dict()
+        pubchem["nine_stage_denovo"] = nine_stage_dnv
+        from .discovery.conservative_pathway import build_conservative_pathway_sync
+        pubchem["conservative_pathway"] = build_conservative_pathway_sync(
+            c_name, environment="soil", chemical_verification=chem_ver
+        )
+
         de_novo = pubchem.get("de_novo_design")
         if not de_novo:
             de_novo = enzyme_designer.design_de_novo_enzyme(
                 c_name,
-                pubchem.get("formula", ""),
-                pubchem.get("canonical_smiles", ""),
-                pubchem.get("iupac_name", "")
+                pubchem.get("formula", "") or (chem_ver.molecular_formula or ""),
+                pubchem.get("canonical_smiles", "") or (chem_ver.canonical_smiles or ""),
+                pubchem.get("iupac_name", "") or (chem_ver.iupac_name or ""),
             )
+            de_novo["trigger_case"] = decision_obj.decision_case.value
+            de_novo["auto_triggered"] = decision_obj.auto_open_denovo
             pubchem["de_novo_design"] = de_novo
 
         curated_meta = pubchem.get("curated_meta") or {}
@@ -826,7 +958,16 @@ def main_pesticide_lookup(name_or_id: str):
     return intelligence_bridge.resolve_pesticide_intelligence(name_or_id)
 
 @app.post("/api/denovo/design-multivariant")
-def main_design_multivariant(payload: dict):
+async def main_design_multivariant(payload: dict):
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/denovo/design-multivariant",
+        operation="denovo_design_multivariant",
+        json_payload=payload,
+    )
+    if remote is not None:
+        return remote
+
     from .intelligence_bridge import intelligence_bridge
     target = payload.get("compound_name", "")
     if not target:
@@ -850,12 +991,16 @@ async def eaie_chat_stream_endpoint(payload: dict):
     """
     Primary real-time SSE streaming endpoint for EAIE reasoning turns.
     Consumes {conversation_id, message, model, research_mode, user_preferences}
-    Emits Server-Sent Events (SSE) with live planning, tool calls, and text deltas.
+    Emits Server-Sent Events (SSE) strictly via remote cloud worker / Cloud AI APIs.
     """
     from .eaie import eaie_engine
     conv_id = payload.get("conversation_id")
     msg = payload.get("message", "")
-    model = payload.get("model", "eslm-1.5b")
+    raw_model = payload.get("model") or _default_cloud_model()
+    try:
+        model = reject_local_model_identifier(raw_model)
+    except LocalComputeBlockedError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
     mode = payload.get("research_mode", "autonomous_research")
     prefs = payload.get("user_preferences")
     if not conv_id or not conv_id.strip():
@@ -894,7 +1039,11 @@ def eaie_create_conversation_endpoint(payload: dict):
     import uuid
     conv_id = payload.get("conversation_id") or f"conv-{uuid.uuid4().hex[:12]}"
     title = payload.get("title", "New Scientific Consultation")
-    model = payload.get("model", "eslm-1.5b")
+    raw_model = payload.get("model") or _default_cloud_model()
+    try:
+        model = reject_local_model_identifier(raw_model)
+    except LocalComputeBlockedError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
     mode = payload.get("research_mode", "autonomous_research")
     return eaie_engine.create_conversation(conv_id, title=title, model=model, research_mode=mode)
 
@@ -956,10 +1105,20 @@ def eaie_set_preference_endpoint(payload: dict):
 # ==============================================================================
 
 @app.post("/api/engine/multiagent/research")
-def multiagent_research_endpoint(payload: dict):
+async def multiagent_research_endpoint(payload: dict):
     """
-    Executes the 10-Agent Multi-Agent Scientific Reasoning Workflow.
+    Executes the 10-Agent Multi-Agent Scientific Reasoning Workflow in Cloud Worker runtime.
     """
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/engine/multiagent/research",
+        operation="multiagent_research",
+        json_payload=payload,
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
     from .staging_ai_engine.agents.reporting_and_orchestrator import StagingScientificOrchestrator
     orchestrator = StagingScientificOrchestrator()
     compound_name = payload.get("compound_name") or payload.get("pesticide") or "Atrazine"
@@ -1021,8 +1180,268 @@ def engine_status_endpoint():
         "agents_count": 10,
         "ai_provider": provider.get_provider_metadata(),
         "database_persistence": pm.get_database_status(),
-        "status": "operational"
+        "cloud_posture": get_cloud_posture(),
+        "local_compute_disabled": True,
+        "status": "operational" if is_cloud_worker_runtime() or bool(get_remote_worker_url()) else "thin_client_awaiting_cloud_worker",
     }
+
+
+# --- Evidence-Driven Natural Enzyme Discovery, Rate Improvement & 9-Stage De Novo APIs ---
+from typing import Any, Dict, Optional
+from pydantic import BaseModel, Field
+
+class DiscoveryResearchRequest(BaseModel):
+    compound_query: str = Field(min_length=1, max_length=200)
+    allow_live_network: bool = True
+    use_curated_registry: bool = True
+    soil_env: Optional[Dict[str, Any]] = None
+    host_organism: str = "Pseudomonas putida"
+
+
+class RateImprovementRequest(BaseModel):
+    target_compound: str = Field(min_length=1, max_length=200)
+    enzyme_name: Optional[str] = None
+    ec_number: Optional[str] = None
+    soil_env: Optional[Dict[str, Any]] = None
+
+
+class DeNovoWorkflowRequest(BaseModel):
+    compound_name: str = Field(min_length=1, max_length=200)
+    host_organism: str = "Pseudomonas putida"
+    trigger_case: str = "MANUAL"
+    discovery_summary: Optional[str] = None
+
+
+DiscoveryResearchRequest.model_rebuild()
+RateImprovementRequest.model_rebuild()
+DeNovoWorkflowRequest.model_rebuild()
+
+
+@app.post("/api/discovery/research")
+async def evidence_driven_discovery_research(req: DiscoveryResearchRequest):
+    """
+    Executes Part 1 (A-D) Chemical Verification + Multi-Source Discovery + 7-Tier Filtering +
+    6-Class Classification + Part 2 (15 Fields) + Part 3 (14-Factor Rate Improvement) +
+    Part 4 (Cases A-D Decision Controller) + conditional Part 5 (Automatic Case C 9-Stage De Novo Workflow) +
+    Part 7 Provenance Persistence strictly inside remote cloud worker runtime.
+    """
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/discovery/research",
+        operation="discovery_research",
+        json_payload=req.model_dump(),
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
+    import uuid
+    from .discovery import (
+        DecisionCase,
+        analyze_reaction_rate_improvements,
+        evaluate_discovery_decision,
+        run_natural_enzyme_discovery,
+    )
+    from .denovo import run_nine_stage_denovo_design
+
+    bundle = await run_natural_enzyme_discovery(
+        req.compound_query.strip(),
+        allow_live_network=req.allow_live_network,
+        use_curated_registry=req.use_curated_registry,
+    )
+    chem = bundle["chemical_verification"]
+    audit = bundle["search_audit"]
+    candidates = bundle["candidates"]
+    rejected = bundle["rejected_candidates"]
+
+    decision = evaluate_discovery_decision(chem, audit, candidates, rejected)
+    lead = candidates[0] if candidates else None
+    rate_analysis = analyze_reaction_rate_improvements(
+        chem.resolved_name or req.compound_query,
+        lead,
+        soil_env=req.soil_env,
+    )
+
+    denovo_workflow = None
+    if decision.auto_open_denovo:
+        denovo_workflow = await run_nine_stage_denovo_design(
+            chem.resolved_name or req.compound_query,
+            chemical_verification=chem,
+            host_organism=req.host_organism,
+            trigger_case=decision.decision_case.value,
+            discovery_summary=decision.banner_message,
+        )
+
+    session_id = f"disc_{uuid.uuid4().hex[:12]}"
+    db.save_discovery_session(
+        session_id=session_id,
+        compound_query=req.compound_query.strip(),
+        chemical_verification=chem.to_dict(),
+        search_audit=audit.to_dict(),
+        decision=decision.to_dict(),
+        candidates=[c.to_dict() for c in candidates],
+        rejected_candidates=[r.to_dict() for r in rejected],
+        rate_improvement=rate_analysis.to_dict(),
+    )
+    if denovo_workflow:
+        db.save_denovo_workflow_session(
+            f"dnv_{uuid.uuid4().hex[:12]}",
+            denovo_workflow,
+            session_id=session_id,
+        )
+
+    return {
+        "session_id": session_id,
+        "chemical_verification": chem.to_dict(),
+        "search_audit": audit.to_dict(),
+        "candidates": [c.to_dict() for c in candidates],
+        "rejected_candidates": [r.to_dict() for r in rejected],
+        "literature_records": bundle["literature_records"],
+        "rhea_reactions": bundle["rhea_reactions"],
+        "kegg_records": bundle["kegg_records"],
+        "pdb_hits": bundle["pdb_hits"],
+        "decision": decision.to_dict(),
+        "rate_improvement_analysis": rate_analysis.to_dict(),
+        "denovo_workflow": denovo_workflow,
+    }
+
+
+@app.get("/api/discovery/history")
+def list_discovery_history(limit: int = 30):
+    return {"sessions": db.list_discovery_sessions(limit=limit)}
+
+
+@app.get("/api/discovery/history/{session_id}")
+def get_discovery_history_detail(session_id: str):
+    session = db.get_discovery_session(session_id)
+    if not session:
+        raise HTTPException(404, f"Discovery session '{session_id}' not found.")
+    return session
+
+
+@app.post("/api/rate-improvement/analyze")
+async def analyze_rate_improvement_endpoint(req: RateImprovementRequest):
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/rate-improvement/analyze",
+        operation="rate_improvement_analysis",
+        json_payload=req.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
+    from .discovery import analyze_reaction_rate_improvements
+    from .discovery.evidence_models import NaturalEnzyme15FieldCard, CandidateClass6, EvidenceTier7, ProvenanceLabel, KineticMeasurement
+
+    dummy_card = None
+    if req.enzyme_name or req.ec_number:
+        dummy_card = NaturalEnzyme15FieldCard(
+            candidate_id="MANUAL-RATE-CHECK",
+            classification_6=CandidateClass6.BIOLOGICALLY_PLAUSIBLE_CANDIDATE,
+            evidence_tier_7=EvidenceTier7.TIER_3_CURATED_ENZYME_DB,
+            provenance_label=ProvenanceLabel.CURATED_DATABASE_EVIDENCE,
+            enzyme_name=req.enzyme_name or "Specified Enzyme",
+            ec_number=req.ec_number or "Unassigned",
+            uniprot_accession=None,
+            protein_sequence=None,
+            organism_and_strain="User specified",
+            experimentally_verified_substrate=req.target_compound,
+            reaction_equation="See primary enzyme characterization",
+            products=[],
+            catalytic_mechanism="Assessed from target EC/class",
+            catalytic_residues=[],
+            cofactors_and_metal_ions=[],
+            pdb_structure=None,
+            experimental_literature=[],
+            published_kinetic_measurements=KineticMeasurement(substrate=req.target_compound),
+            limitations_and_uncertainties=[],
+        )
+    res = analyze_reaction_rate_improvements(
+        req.target_compound,
+        candidate=dummy_card,
+        soil_env=req.soil_env,
+    )
+    return res.to_dict()
+
+
+@app.post("/api/denovo/workflow")
+async def run_denovo_nine_stage_endpoint(req: DeNovoWorkflowRequest):
+    """Executes genuine Part 5 Nine-Stage De Novo Design Workflow in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/denovo/workflow",
+        operation="denovo_nine_stage_workflow",
+        json_payload=req.model_dump(),
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
+    import uuid
+    from .denovo import run_nine_stage_denovo_design
+
+    wf = await run_nine_stage_denovo_design(
+        compound_name=req.compound_name.strip(),
+        host_organism=req.host_organism,
+        trigger_case=req.trigger_case,
+        discovery_summary=req.discovery_summary,
+    )
+    design_run_id = f"dnv_{uuid.uuid4().hex[:12]}"
+    db.save_denovo_workflow_session(design_run_id, wf)
+    wf["design_run_id"] = design_run_id
+    return wf
+
+
+class ConservativePathwayRequest(BaseModel):
+    pesticide: str = Field(min_length=1, max_length=200)
+    environment: str = "soil"
+    allow_live_network: bool = True
+
+
+ConservativePathwayRequest.model_rebuild()
+
+
+@app.post("/api/pathways/conservative")
+async def build_conservative_pathway_endpoint(req: ConservativePathwayRequest):
+    """Build scientifically conservative transformation pathway strictly in remote cloud worker runtime."""
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/pathways/conservative",
+        operation="conservative_pathway",
+        json_payload=req.model_dump(),
+    )
+    if remote is not None:
+        return remote
+
+    from .discovery.conservative_pathway import build_conservative_pathway
+
+    return await build_conservative_pathway(
+        compound_query=req.pesticide.strip(),
+        environment=req.environment.strip().lower(),
+        allow_live_network=req.allow_live_network,
+    )
+
+
+@app.get("/api/pathways/conservative/{pesticide}")
+async def get_conservative_pathway_endpoint(pesticide: str, environment: str = "soil", allow_live_network: bool = True):
+    """GET variant returning conservative nodes/edges/quality pathway assessment via remote cloud worker."""
+    remote = await guard_or_proxy_endpoint(
+        "GET",
+        f"/api/pathways/conservative/{pesticide}",
+        operation="conservative_pathway",
+        params={"environment": environment, "allow_live_network": allow_live_network},
+    )
+    if remote is not None:
+        return remote
+
+    from .discovery.conservative_pathway import build_conservative_pathway
+
+    return await build_conservative_pathway(
+        compound_query=pesticide.strip(),
+        environment=environment.strip().lower(),
+        allow_live_network=allow_live_network,
+    )
+
 
 
 

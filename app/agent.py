@@ -25,34 +25,34 @@ def build_hypotheses(request: Dict[str, Any], soil: Dict[str, Any], pubchem: Dic
     # Specific hypothesis based on chemical class
     if any(k in p_clean for k in ["acetochlor", "alachlor", "metolachlor", "butachlor"]):
         hypotheses.append({
-            "title": "Glutathione-dependent dechlorination hypothesis",
-            "statement": f"Biocatalytic degradation of {pesticide} is mediated by bacterial Glutathione S-transferase (EC 2.5.1.18) or haloacetate dehalogenase, yielding ethanesulfonic and oxanilic acids.",
-            "basis": "Established chloroacetanilide catabolism (e.g. Rhodococcus sp. DSMZ 43241 / AY836587). Serine esterase cleavage is chemically contraindicated.",
-            "test": "Enzyme assays with reduced glutathione (GSH) tracking chloride release and conjugate formation by LC-MS.",
+            "title": "Bacterial N-dealkylase vs Plant GST hypothesis",
+            "statement": f"Bacterial catabolism of {pesticide} proceeds primarily via a three-component Rieske non-heme iron N-dealkylase system (CndABC, e.g. Rhizorhabdus wittichii DC-6, UniProt X5CY81). Note: Zea mays GST-I (PDB 1AXD / UniProt P12653) is a plant herbicide tolerance enzyme rather than a soil mineralisation enzyme.",
+            "basis": "Rieske oxygenase chloroacetanilide N-dealkylation (PMID 24928877); serine esterase cleavage is chemically contraindicated.",
+            "test": "In vitro N-dealkylation assay tracking 2-methyl-6-ethylaniline or chlorinated acetamide intermediates by LC-MS.",
             "confidence": "High (Literature Grounded)"
         })
     elif "dicamba" in p_clean:
         hypotheses.append({
             "title": "Oxidative O-demethylation pathway hypothesis",
-            "statement": f"Degradation proceeds via non-heme iron(II) Dicamba O-demethylase (DMO, EC 1.14.13.-) yielding 3,6-dichlorosalicylic acid (3,6-DCSA) and formaldehyde.",
-            "basis": "Rieske [2Fe-2S] three-component oxygenase system (D'Ordine et al. 2001, PMID 11277918). TfdA alpha-ketoglutarate-dependent cleavage is chemically incompatible.",
-            "test": "NADH-dependent formaldehyde evolution assay with recombinant DMO oxygenase complex.",
+            "statement": f"Degradation proceeds via non-heme iron(II) Dicamba O-demethylase (DMO / DdmC, EC 1.14.15.- / 1.14.13.-, UniProt Q5S3I3) yielding 3,6-dichlorosalicylic acid (3,6-DCSA) and formaldehyde.",
+            "basis": "Rieske [2Fe-2S] three-component oxygenase system (PDB 3GL2, Chakraborty et al. 2005, PMID 15855162; Wang et al. 1997, PMID 16535584). TfdA alpha-ketoglutarate-dependent cleavage is chemically incompatible.",
+            "test": "NADH-dependent formaldehyde and 3,6-DCSA evolution assay with reconstituted three-component DdmABC complex.",
             "confidence": "Experimentally Established"
         })
     elif "atrazine" in p_clean:
         hypotheses.append({
             "title": "Hydrolytic triazine dechlorination hypothesis",
-            "statement": f"Atrazine chlorohydrolase (AtzA, EC 3.8.1.8) performs hydrolytic dehalogenation producing hydroxyatrazine without requiring oxidative cofactors.",
-            "basis": "Mononuclear metal-assisted dehalogenation in Pseudomonas sp. strain ADP (PDB 2QVM).",
+            "statement": f"Atrazine chlorohydrolase (AtzA, EC 3.8.1.8, UniProt P72156) performs hydrolytic dehalogenation producing hydroxyatrazine without requiring oxidative cofactors.",
+            "basis": "Mononuclear metal-assisted dehalogenation in Pseudomonas sp. strain ADP (PDB 4V1X, PMID 8759853, PMID 25760618).",
             "test": "Substrate disappearance and chloride release monitoring in cell-free extracts.",
             "confidence": "High (Literature Verified)"
         })
     elif any(k in p_clean for k in ["chlorpyrifos", "diazinon", "malathion", "parathion"]):
         hypotheses.append({
             "title": "Phosphotriesterase-mediated ester cleavage hypothesis",
-            "statement": f"Hydrolytic cleavage of the phosphoester core by binuclear metal phosphotriesterase (PTE, EC 3.1.8.1) eliminates neurotoxicity.",
-            "basis": "PTE / OpdA catalytic mechanism (PDB 1DPT / 1HZY).",
-            "test": "Enzymatic hydrolysis assay measuring dialkyl phosphate release.",
+            "statement": f"Hydrolytic cleavage of the phosphoester core by binuclear metal phosphotriesterase (PTE / Opd, EC 3.1.8.1, UniProt P0A434) eliminates neurotoxicity.",
+            "basis": "PTE / OpdA catalytic mechanism (PDB 1HZY / 2D2G, PMID 2834339, PMID 16594965).",
+            "test": "Enzymatic hydrolysis assay measuring dialkyl phosphate and leaving group release.",
             "confidence": "Experimentally Grounded"
         })
     elif "mancozeb" in p_clean:
@@ -93,52 +93,35 @@ def build_hypotheses(request: Dict[str, Any], soil: Dict[str, Any], pubchem: Dic
 
 async def optional_ai_synthesis(request: Dict[str, Any], soil: Dict[str, Any], pubchem: Dict[str, Any],
                                 papers: List[Any], proteins: List[Any]) -> Dict[str, Any]:
-    """Generates comprehensive scientific AI synthesis via OpenAI or on-device ESLM."""
+    """Generate scientific AI synthesis strictly via remote Cloud AI APIs (no local/deterministic fallback)."""
+    from .cloud_guard import CloudServiceUnavailableError, LocalComputeBlockedError
+    from .cloud_inference import cloud_inference_client
+
     p_name = request.get("pesticide") or request.get("compound_name") or "target compound"
+    prompt = (
+        "You are EnzySoil AI, an expert computational enzymologist and environmental biotechnologist. "
+        f"Synthesize the biodegradation evidence for {p_name}. Explicitly separate confirmed evidence from hypotheses. "
+        "Never invent citations or docking scores. Enforce zero fabrication policy.\n"
+        f"Request: {request}\nSoil: {soil}\nCompound: {pubchem}"
+    )
 
-    if OPENAI_API_KEY:
-        try:
-            from openai import AsyncOpenAI
-            client = AsyncOpenAI(api_key=OPENAI_API_KEY)
-            prompt = (
-                "You are EnzySoil AI, an expert computational enzymologist and environmental biotechnologist. "
-                f"Synthesize the biodegradation evidence for {p_name}. Explicitly separate confirmed evidence from hypotheses. "
-                "Never invent citations or docking scores. Enforce zero fabrication policy.\n"
-                f"Request: {request}\nSoil: {soil}\nCompound: {pubchem}"
-            )
-            response = await client.chat.completions.create(
-                model=OPENAI_MODEL, messages=[{"role": "user", "content": prompt}],
-                temperature=0.2, max_tokens=800
-            )
-            return {
-                "enabled": True,
-                "summary": response.choices[0].message.content,
-                "source": "OpenAI LLM",
-                "message": "AI-generated bounded plan and critique; verify claims against primary sources."
-            }
-        except Exception:
-            pass
-
-    # On-device ESLM Deterministic Scientific Engine
     try:
-        from .eslm.runtime.engine import DeterministicScientificEngine
-        engine = DeterministicScientificEngine()
-        user_msg = f"Synthesize biodegradation pathway and enzyme design rationale for {p_name} in {soil.get('soil_type', 'soil')}."
-        text = await engine.generate_response(
-            messages=[{"role": "user", "content": user_msg}],
-            system_prompt="EnzySoil deterministic scientific synthesis.",
-            variant_id="eslm-offline"
+        res = await cloud_inference_client.complete_text(
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=800,
         )
         return {
             "enabled": True,
-            "summary": text[:1200] if text else f"Deterministic scientific synthesis for {p_name} generated by ESLM on-device engine.",
-            "source": "EnzySoil Language Model (ESLM on-device)",
-            "message": "On-device scientific synthesis active. Bounded by Zero Fabrication Policy."
+            "summary": res.get("text"),
+            "source": f"Cloud LLM ({res.get('provider')}:{res.get('model')})",
+            "message": "AI-generated bounded synthesis via remote cloud API; verify claims against primary sources.",
         }
-    except Exception as exc:
+    except (CloudServiceUnavailableError, LocalComputeBlockedError, Exception) as exc:
         return {
-            "enabled": True,
-            "summary": f"Scientific synthesis for {p_name}: Biodegradation pathway and enzyme selection adhere strictly to verified biochemistry. Zero commercial LLM dependencies.",
-            "source": "EnzySoil Local Rule-Engine",
-            "message": f"Deterministic local synthesis active ({type(exc).__name__})."
+            "enabled": False,
+            "status": "cloud_unavailable",
+            "summary": None,
+            "source": "cloud_unavailable",
+            "message": f"Cloud AI synthesis unavailable (local/rule-based fallback disabled): {exc}",
         }

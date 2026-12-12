@@ -35,50 +35,54 @@ class PathwayIntelligenceAgent(BaseResearchAgent):
                     "is_bottleneck": is_bottleneck
                 })
         else:
-            pathway_steps = [
-                {
-                    "step": 1,
-                    "enzyme": "Engineered Primary Hydrolase / Oxygenase",
-                    "reaction": f"{pesticide} -> Primary Transformation Metabolite",
-                    "toxicity_status": "Hydrolytic cleavage product",
-                    "is_bottleneck": False
-                },
-                {
-                    "step": 2,
-                    "enzyme": "Endogenous Soil Consortium Dioxygenases",
-                    "reaction": "Ring Hydroxylation & Ortho/Meta Ring Fission",
-                    "toxicity_status": "Aliphatic dicarboxylic acids (Succinate / Acetate)",
-                    "is_bottleneck": False
-                },
-                {
-                    "step": 3,
-                    "enzyme": "Central Krebs Cycle / TCA enzymes",
-                    "reaction": "Full Mineralization -> CO2 + H2O + Inorganic Biomass",
-                    "toxicity_status": "Benign natural end-products",
-                    "is_bottleneck": False
-                }
-            ]
+            from ..discovery.conservative_pathway import build_conservative_pathway_sync
+
+            cpw = build_conservative_pathway_sync(pesticide, environment=context.get("environment", "soil"))
+            if cpw.get("pathway"):
+                for s in cpw["pathway"]:
+                    pathway_steps.append({
+                        "step": s.get("step"),
+                        "enzyme": f"{s.get('enzyme', 'uncharacterized microbial enzyme')} [{s.get('enzyme_status', 'proposed')}]",
+                        "reaction": f"{s.get('reaction')}: {s.get('substrate')} -> {s.get('product')} ({s.get('product_status', 'proposed')})",
+                        "evidence": s.get("evidence"),
+                        "confidence": s.get("confidence"),
+                        "ec_number": s.get("ec_number"),
+                        "cofactors": s.get("cofactors", []),
+                        "cofactor_status": s.get("cofactor_status", "unknown"),
+                        "toxicity_status": f"{s.get('product_status', 'proposed')} metabolite",
+                        "is_bottleneck": False,
+                    })
+            else:
+                pathway_steps = [
+                    {
+                        "step": 0,
+                        "enzyme": "enzyme unknown",
+                        "reaction": cpw.get("insufficient_evidence_reason", "insufficient evidence"),
+                        "toxicity_status": "insufficient evidence — no generic hydrolysis/ring-cleavage/TCA cascade assumed",
+                        "is_bottleneck": False,
+                    }
+                ]
 
         summary = (
-            f"Pathway analysis for {pesticide}: Mapped {len(pathway_steps)} sequential enzymatic steps to complete mineralization. "
-            f"Identified {len(bottleneck_warnings)} intermediate accumulation alerts."
+            f"Conservative pathway analysis for {pesticide}: "
+            f"{len(pathway_steps)} step(s) evaluated cleanly without generic TCA-cycle assumptions."
         )
 
         return self.create_output(
             summary=summary,
             findings=pathway_steps,
-            confidence=0.90,
+            confidence=0.85 if pathway_steps and pathway_steps[0].get("step", 0) > 0 else 0.35,
             evidence_citations=[
-                "KEGG Metabolic Pathways Database (map00791, map00362)",
-                "Biocatalysis / Biodegradation Database (EAWAG-BBD)"
+                "FAO/JMPR & EFSA Regulatory Soil Metabolism Evaluations (when cited)",
+                "Curated Experimental Enzyme Registry (UniProt / Rhea / M-CSA / PubMed)",
             ],
             uncertainties=[
-                "Parent disappearance alone does not equate to complete detoxification if persistent aromatic metabolites accumulate.",
-                "Downstream ring-cleavage dioxygenases may require cooperative syntrophic consortia partners."
+                "Parent disappearance alone does not equate to complete mineralization without explicit CO2/biomass/product mass-balance.",
+                "Unverified enzymes remain marked 'proposed' or 'uncharacterized microbial enzyme' with ec_number=null.",
             ],
             next_recommended_actions=[
-                "Recommend co-inoculation of complementary microbial partner if antibacterial intermediates are generated.",
-                "Enforce secondary metabolite quantification in experimental validation plans."
+                "Verify regulatory/experimental transformation products by LC-MS/GC-MS before assigning downstream enzymes.",
+                "Separate soil, water, plant, and animal degradation compartments explicitly.",
             ]
         )
 

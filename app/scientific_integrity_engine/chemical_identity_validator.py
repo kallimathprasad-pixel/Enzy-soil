@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Dict, Any, Optional
 from .structure_parser import MolecularStructureParser, calculate_formula_mw, parse_molecular_formula
 from .taxonomy import EvidenceTier, ScientificStatus
-from ..pesticide_catalog import CATALOG
+from ..pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_identity_verified
 
 class ChemicalIdentityValidator:
     """Validates chemical identity and structural descriptors across authoritative records."""
@@ -33,19 +33,7 @@ class ChemicalIdentityValidator:
                 "details": {}
             }
 
-        lower_name = raw_name.lower()
-        catalog_entry = CATALOG.get(lower_name)
-        if not catalog_entry:
-            for k, item in CATALOG.items():
-                if item.get("name", "").lower() == lower_name:
-                    catalog_entry = item
-                    break
-                for syn in item.get("synonyms", []):
-                    if syn.lower() == lower_name:
-                        catalog_entry = item
-                        break
-                if catalog_entry:
-                    break
+        catalog_entry = get_catalog_entry(raw_name)
 
         # Check for placeholder/fabricated values
         fabricated_flags = ["differentiated xenobiotic", "inferred", "synthetic target", "unlisted pesticide"]
@@ -102,7 +90,26 @@ class ChemicalIdentityValidator:
                     }
                 }
 
-        evidence_tier = EvidenceTier.EXPERIMENTALLY_VERIFIED.value if catalog_entry else (
+        catalog_verified = bool(catalog_entry and is_catalog_identity_verified(catalog_entry))
+        if not ref_formula or not ref_smiles:
+            vs = catalog_entry.get("verification_status", "UNVERIFIED") if catalog_entry else "UNRESOLVED"
+            return {
+                "status": ScientificStatus.REJECTED_UNSUPPORTED_CLAIMS.value,
+                "is_valid": False,
+                "evidence_tier": EvidenceTier.UNKNOWN.value,
+                "error": (
+                    f"Chemical identity '{raw_name}' lacks verified canonical SMILES and/or molecular formula "
+                    f"(catalog status: {vs})."
+                ),
+                "details": {
+                    "compound_name": catalog_entry.get("name", raw_name) if catalog_entry else raw_name,
+                    "verification_status": vs,
+                    "formula": ref_formula,
+                    "canonical_smiles": ref_smiles,
+                },
+            }
+
+        evidence_tier = EvidenceTier.EXPERIMENTALLY_VERIFIED.value if catalog_verified else (
             EvidenceTier.LITERATURE_SUPPORTED.value if ref_formula and ref_smiles else EvidenceTier.UNKNOWN.value
         )
 
@@ -118,5 +125,6 @@ class ChemicalIdentityValidator:
             "molecular_weight": reported_mw or calculated_mw,
             "calculated_mw": calculated_mw,
             "classification": classification,
-            "in_curated_catalog": bool(catalog_entry)
+            "in_curated_catalog": bool(catalog_entry),
+            "catalog_verification_status": catalog_entry.get("verification_status") if catalog_entry else None,
         }

@@ -63,11 +63,11 @@ def test_aminopyralid_regression_dehalogenase_not_esterase():
     assert "Ser165" not in asa["catalytic_center"]
     assert "Halopyridine" in asa["catalytic_center"] or "dehalogenase" in asa["catalytic_center"].lower()
 
-    # Pathway step 1 must be dehalogenation, not ester hydrolysis
+    # Conservative pathway must NOT claim esterase hydrolysis or unverified TCA cascade
     pathway = generate_metabolic_pathway(clean, features)
     step1 = pathway["steps"][0]
-    assert "dehalogenase" in step1["enzyme"].lower() or "oxygenase" in step1["enzyme"].lower()
     assert "esterase" not in step1["enzyme"].lower()
+    assert "insufficient evidence" in step1["product"].lower() or "uncharacterized" in step1["enzyme"].lower()
 
     # De novo design must not have OpdA residues
     denovo = design_de_novo_enzyme(clean, formula="C6H4Cl2N2O2")
@@ -121,12 +121,10 @@ def test_acetochlor_regression_gst_not_serine_triad():
     for sub in asa["subsites"]:
         assert sub["distance"] is None, f"Subsite distance should be None, got {sub['distance']}"
 
-    # 3. Metabolic pathway must form GSH conjugate and ESA/OA
+    # 3. Metabolic pathway must identify bacterial CndABC (not serine triad) and ESA/OA
     pathway = generate_metabolic_pathway(clean, features)
     step1 = pathway["steps"][0]
-    assert "Glutathione" in step1["title"] or "Conjugation" in step1["title"]
-    assert "2.5.1.18" in step1["enzyme"]
-    assert "GSH" in step1["cofactor"] or "Glutathione" in step1["cofactor"]
+    assert "CndABC" in step1["enzyme"] or "2.5.1.18" in step1["enzyme"]
     assert "Active site catalytic triad" not in step1["cofactor"]
     assert "serine" not in step1["enzyme"].lower()
 

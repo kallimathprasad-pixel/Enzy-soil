@@ -1,0 +1,50 @@
+# Google Cloud Build — Remote CI Testing & Container Build (No Local MacBook Compute)
+steps:
+  - name: "python:3.11-slim"
+    id: "remote-pytest-verification"
+    entrypoint: "bash"
+    env:
+      - "ENZYSOIL_EXECUTION_MODE=cloud_only"
+      - "ENZYSOIL_RUNTIME_ROLE=cloud_runner"
+    args:
+      - "-c"
+      - |
+        pip install --no-cache-dir -r requirements.txt
+        pytest -p no:cacheprovider \
+          tests/test_cloud_only_architecture.py \
+          tests/test_universal_chemical_identity_validator.py \
+          tests/test_chemical_identity_resolver.py \
+          tests/test_enzyme_discovery_service.py \
+          tests/test_reaction_engine.py \
+          tests/test_pathway_engine.py \
+          tests/test_p0a_catalog_integrity.py \
+          tests/test_historical_failures_regression.py \
+          tests/test_universal_decision_and_regression.py \
+          -q
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-api-image"
+    args:
+      - "build"
+      - "-f"
+      - "Dockerfile.api"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/enzysoil-api:$SHORT_SHA"
+      - "."
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-worker-image"
+    args:
+      - "build"
+      - "-f"
+      - "Dockerfile.worker"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/enzysoil-worker:$SHORT_SHA"
+      - "."
+
+substitutions:
+  _REGION: "us-central1"
+  _REPO: "enzysoil-ai"
+
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -26,7 +26,7 @@ import logging
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
 from .catalytic_engine import catalytic_engine, EVIDENCE_LEVELS
-from .pesticide_catalog import CATALOG
+from .pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_identity_verified
 from .quality import validate_sequence
 
 logger = logging.getLogger("enzysoil.result_verifier")
@@ -208,14 +208,21 @@ class ResultVerificationLaboratory:
 
     # --- SPECIFIC CHECK IMPLEMENTATIONS ---
     def _check_pesticide(self, name: str) -> Dict[str, Any]:
-        nl = name.lower().strip()
-        matched = self.catalog.get(nl)
-        if matched:
+        matched = get_catalog_entry(name)
+        if matched and is_catalog_identity_verified(matched):
             return {
                 "dimension": "Pesticide Identity",
                 "status": "PASS",
                 "details": f"Verified chemical record for '{matched['name']}' in PPDB/PubChem library. Formula: {matched.get('formula')}, Class: {matched.get('chemical_class')}.",
                 "evidence_source": f"PPDB / PubChem (CID: {matched.get('cid', 'N/A')})"
+            }
+        if matched:
+            vs = matched.get("verification_status", "UNVERIFIED_CATALOG_STUB")
+            return {
+                "dimension": "Pesticide Identity",
+                "status": "INCONCLUSIVE",
+                "details": f"Catalog stub '{matched['name']}' has verification_status='{vs}' and lacks verified canonical SMILES/formula; requires live PubChem verification.",
+                "evidence_source": f"Local Catalog ({vs})"
             }
         return {
             "dimension": "Pesticide Identity",

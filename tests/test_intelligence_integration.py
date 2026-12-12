@@ -4,8 +4,16 @@ Verifies endpoints, connector evidence grounding, non-fabrication guarantee,
 FASTA validation, tool availability inspection, and SQLite persistence.
 """
 
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 from app.main import app
 
 client = TestClient(app)
@@ -71,38 +79,56 @@ def test_intelligence_design_propose_unconfigured_honest_rejection():
     assert any("configured" in w.lower() for w in data["warnings"])
     assert "proposal_id" in data
 
-def test_intelligence_research_run_with_connectors():
-    """Verifies that research runs collect real evidence, do not crash without keys, and persist to DB."""
-    resp = client.post("/api/intelligence/research/run", json={
+def test_intelligence_research_run_fails_closed_locally_and_proxies_remotely(monkeypatch: pytest.MonkeyPatch):
+    """Confirms local compute is blocked (503) without ENZYSOIL_REMOTE_WORKER_URL and proxies remotely when set."""
+    import httpx
+
+    monkeypatch.delenv("ENZYSOIL_REMOTE_WORKER_URL", raising=False)
+    for var in ("K_SERVICE", "CLOUD_RUN_JOB", "CLOUD_BATCH_JOB_ID", "GAE_SERVICE", "ENZYSOIL_RUNTIME_ROLE"):
+        monkeypatch.delenv(var, raising=False)
+
+    payload = {
         "target_name": "Atrazine",
         "research_goal": "Investigate triazine chlorohydrolase enzymes",
         "max_reasoning_cycles": 1,
         "max_model_calls": 6
-    })
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["request"]["target_name"] == "Atrazine"
-    assert "evidence" in data
-    assert len(data["evidence"]) > 0
-    # PPDB or curated library evidence must be present
-    sources = [e["source"] for e in data["evidence"]]
-    assert any("PPDB" in s or "EnzySoil" in s for s in sources)
-    assert "research_plan" in data
-    assert "hypotheses" in data
-    assert "critique" in data
-    assert "next_actions" in data
-    assert "run_id" in data
+    }
+    resp = client.post("/api/intelligence/research/run", json=payload)
+    assert resp.status_code == 503
+    assert resp.json()["detail"]["error"] == "cloud_compute_unavailable"
+    assert resp.json()["detail"]["executed_locally"] is False
 
-    run_id = data["run_id"]
-    get_resp = client.get(f"/api/intelligence/research/run/{run_id}")
-    assert get_resp.status_code == 200
-    saved = get_resp.json()
-    assert saved["target_name"] == "Atrazine"
-    assert saved["id"] == run_id
+    monkeypatch.setenv("ENZYSOIL_REMOTE_WORKER_URL", "https://enzysoil-worker.example.run.app")
+
+    class _FakeResp:
+        status_code = 200
+        text = "{}"
+
+        def json(self):
+            return {
+                "request": {"target_name": "Atrazine"},
+                "evidence": [{"source": "EnzySoil Cloud Worker"}],
+                "research_plan": [{"step": "cloud_step"}],
+                "hypotheses": [],
+                "critique": [],
+                "next_actions": [],
+                "model_mode": "vertex_ai_gemini",
+                "run_id": 1,
+            }
+
+    async def _fake_request(self, method, url, json=None, params=None, headers=None):
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", _fake_request)
+    proxy_resp = client.post("/api/intelligence/research/run", json=payload)
+    assert proxy_resp.status_code == 200
+    data = proxy_resp.json()
+    assert data["request"]["target_name"] == "Atrazine"
+    assert data["executed_locally"] is False
+    assert data["model_mode"] == "vertex_ai_gemini"
 
 def test_intelligence_research_runs_list():
     resp = client.get("/api/intelligence/research/runs?limit=10")
     assert resp.status_code == 200
     runs = resp.json()
     assert isinstance(runs, list)
-    assert len(runs) >= 1

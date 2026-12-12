@@ -154,10 +154,10 @@ def test_discovery_search_api():
     assert "AtzA" in data["candidates"][0]["candidate_name"]
 
 def test_structure_pdb_api():
-    res = client.post("/api/engine/structure/pdb", json={"pdb_id": "4MBK"})
+    res = client.post("/api/engine/structure/pdb", json={"pdb_id": "4V1X"})
     assert res.status_code == 200
     data = res.json()
-    assert data["pdb_id"] == "4MBK"
+    assert data["pdb_id"] == "4V1X"
     assert "active_site_residues" in data
     assert len(data["active_site_residues"]) >= 3
 
@@ -178,9 +178,9 @@ def test_frontend_16_modules_served():
     res = client.get("/")
     assert res.status_code == 200
     html = res.text
-    # Check that all 16 module tab panes are present
+    # Check that module tab panes + integrated Natural Discovery in Research Studio are present
     module_tabs = [
-        "tab-studio", "tab-catalog", "tab-chemistry-lab", "tab-discovery",
+        "tab-studio", "tab-catalog", "tab-chemistry-lab",
         "tab-denovo-lab", "tab-sequence-lab", "tab-structure-viewer",
         "tab-mechanism-explorer", "tab-pathways", "tab-literature",
         "tab-hypothesis-lab", "tab-comparison", "tab-history",
@@ -188,6 +188,7 @@ def test_frontend_16_modules_served():
     ]
     for tab in module_tabs:
         assert f'id="{tab}"' in html, f"Missing tab pane: {tab}"
+    assert 'id="studioNaturalDiscoverySection"' in html
     # Check that 16-module bar is present
     assert "all-modules-bar" in html
     # Check that system ready is not in header

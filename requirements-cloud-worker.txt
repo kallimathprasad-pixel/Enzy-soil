@@ -1,0 +1,21 @@
+# ==============================================================================
+# EnzySoil AI — Remote Cloud Worker Container Dependencies (Google Cloud Run / Batch)
+# Do NOT install these heavy compute packages onto the MacBook development client.
+# ==============================================================================
+-r requirements.txt
+
+# Google Cloud SDKs & Secret/Queue/Storage Integrations
+google-auth>=2.35,<3
+google-cloud-aiplatform>=1.70,<2
+google-cloud-tasks>=2.16,<3
+google-cloud-storage>=2.18,<3
+google-cloud-secret-manager>=2.21,<3
+
+# Cloud SQL PostgreSQL Driver
+psycopg[binary]>=3.2,<4
+
+# Scientific Computing & Bioinformatics (Cloud Worker Container Only)
+numpy>=1.26,<3
+scipy>=1.13,<2
+biopython>=1.83,<2
+rdkit-pypi>=2023.9; platform_machine == "x86_64"

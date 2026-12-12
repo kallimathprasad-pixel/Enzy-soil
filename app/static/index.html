@@ -69,8 +69,8 @@
       </nav>
 
       <div class="header-status">
-        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" title="Toggle iOS Liquid Glass Appearance">
-          <span id="themeToggleTxt">☀️ Light</span>
+        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" title="Switch Dark / Light Mode" aria-label="Toggle Dark and Light Mode">
+          <span id="themeToggleTxt">☀️ Light Mode</span>
         </button>
       </div>
     </div>
@@ -431,6 +431,71 @@
                   </div>
                 </div>
               </div>
+
+              <!-- Integrated Natural Enzyme Availability & Evidence Discovery (inside Research Studio) -->
+              <div id="studioNaturalDiscoverySection" class="hidden" style="margin-top: 18px; border-top: 1px solid var(--border-subtle); padding-top: 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                  <div>
+                    <div class="eyebrow-badge">EVIDENCE-DRIVEN NATURAL ENZYME DISCOVERY &amp; KINETIC OPTIMIZATION</div>
+                    <h3 style="margin:4px 0 0;">🔎 Natural Enzyme Availability &amp; Reaction-Rate Analysis</h3>
+                  </div>
+                  <button type="button" id="discoveryManualDenovoBtn" class="btn btn-outline btn-sm" onclick="app.openDeNovoFromDiscovery()">
+                    🧬 Switch to De Novo Enzyme Designer →
+                  </button>
+                </div>
+
+                <!-- Case A-D Natural Availability Verdict Banner -->
+                <div id="discoveryDecisionBanner" class="panel" style="margin-bottom: 14px; border-left: 4px solid #34C759;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <strong id="discoveryCaseBadge" class="badge">Awaiting Discovery Query</strong>
+                    <span id="discoverySessionMeta" style="font-size:11.5px; color:var(--text-muted);">No fabricated fallback results.</span>
+                  </div>
+                  <h3 id="discoveryBannerTitle" style="margin:8px 0 4px;">Run a pesticide search to verify whether a natural enzyme is available</h3>
+                  <p id="discoveryBannerText" style="margin:0; font-size:13px; color:var(--text-secondary);">
+                    When a verified natural enzyme exists (Case A), Research Studio presents its 15-field dossier and 14 reaction-rate improvement levers.
+                    When no suitable natural enzyme exists across searched databases (Case C), EnzySoil automatically switches to De Novo Enzyme Designer.
+                  </p>
+                </div>
+
+                <!-- Part 1A Chemical Verification + Part 1B Search Coverage Grid -->
+                <div id="discoveryOverviewGrid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:14px; margin-bottom:14px;">
+                  <div id="discoveryChemVerificationPanel" class="panel">
+                    <h3>🧪 Chemical Identity Verification (Part 1A)</h3>
+                    <p class="text-muted" style="font-size:12.5px;">Formula, MW, CAS, PubChem CID, SMILES, stereochemistry &amp; plausible transformation sites appear here.</p>
+                  </div>
+                  <div id="discoverySearchAuditPanel" class="panel">
+                    <h3>🌐 Multi-Source Search Audit (Part 1B–1C)</h3>
+                    <p class="text-muted" style="font-size:12.5px;">Source coverage across PubMed, Europe PMC, UniProt, Rhea, M-CSA, KEGG, RCSB PDB &amp; BRENDA appears here.</p>
+                  </div>
+                </div>
+
+                <!-- Part 2 15-Field Natural Enzyme Candidates Container -->
+                <div id="discoveryCandidatesContainer" style="margin-bottom: 16px;"></div>
+
+                <!-- Conservative Evidence-Driven Transformation Pathway + Pathway Quality Container -->
+                <div id="studioConservativePathwayContainer" style="margin-bottom: 16px;"></div>
+
+                <!-- Screened Natural Enzyme Summary Table -->
+                <div id="discoveryQuickTableWrap" class="history-table-card panel hidden" style="margin-bottom: 16px;">
+                  <h3 style="margin-bottom:10px;">📊 Screened Natural Enzyme Summary</h3>
+                  <table class="history-table">
+                    <thead>
+                      <tr>
+                        <th>Enzyme &amp; Accession</th>
+                        <th>6-Class Status</th>
+                        <th>Organism</th>
+                        <th>Measured Kinetics (Km / kcat)</th>
+                        <th>PDB</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="discoveryTableBody"></tbody>
+                  </table>
+                </div>
+
+                <!-- Part 3 Scientific Reaction-Rate Improvement Engine Container -->
+                <div id="discoveryRateImprovementContainer"></div>
+              </div>
             </main>
           </div>
         </div>
@@ -442,16 +507,31 @@
          TAB: DE NOVO ENZYME DESIGN STUDIO
     ════════════════════════════════════════════════════ -->
     <section id="tab-denovo-lab" class="tab-pane hidden" role="tabpanel">
-      <div class="lab-header">
-        <div class="eyebrow-badge">COMPUTATIONAL BIOCATALYST SYNTHESIS &amp; ACTIVE SITE DOCKING</div>
-        <h2>🧬 De Novo Catalytic Enzyme Synthesis &amp; DNA Engineering Studio</h2>
-        <p class="section-desc">
-          Design tailored catalytic enzymes from first principles for any pesticide or novel xenobiotic.
-          The autonomous AI reasoning engine analyzes scissile bonds, formulates catalytic coordinates, models the 3D
-          binding pocket,
-          generates codon-optimized DNA sequences, and produces amplification primers.
-        </p>
+      <div class="lab-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+        <div>
+          <div class="eyebrow-badge">DE NOVO ENZYME DESIGN (9-STAGE COMPUTATIONAL WORKFLOW)</div>
+          <h2>🧬 De Novo Enzyme Designer &amp; 9-Stage Computational Engineering Studio</h2>
+          <p class="section-desc">
+            Design tailored catalytic enzymes from first principles ONLY when natural enzyme discovery reveals an absence or evidence gap (or during manual engineering exploration).
+            Reports real installed tools (RFdiffusion, ProteinMPNN, ESMFold, AlphaFold, Rosetta, Vina), sequence SHA-256 hashes, theoretical theozyme constraints, and experimental validation plans without fabricating metrics.
+          </p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="app.switchTab('studio')">
+          ← Back to Research Studio (Natural Discovery)
+        </button>
       </div>
+
+      <!-- Case C Automatic Transition Banner & Discovery Provenance Preservation -->
+      <div id="denovoCaseCBanner" class="panel hidden" style="margin-bottom:14px; border-left: 4px solid #FFD60A; background: rgba(255, 214, 10, 0.08);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <strong class="badge" style="background:#FFD60A; color:#000;">⚡ AUTOMATIC CASE C TRANSITION — NO VERIFIED NATURAL ENZYME</strong>
+          <button type="button" class="btn-xs btn-outline" onclick="app.switchTab('studio')">View Preserved Discovery Search Audit</button>
+        </div>
+        <p id="denovoCaseCMessage" style="margin:8px 0 0; font-size:13px; color:var(--text-primary);"></p>
+      </div>
+
+      <!-- Stage 1-9 Structured Computational De Novo Workflow Container -->
+      <div id="denovoNineStageContainer" style="margin-bottom: 16px;"></div>
 
       <div class="studio-layout">
         <!-- Left: Design Controls -->
@@ -658,9 +738,10 @@
             </div>
             <div class="eaie-header-controls">
               <select id="eaieModelSelect" class="eaie-select" onchange="app.eaieChangeModel(this.value)">
-                <option value="eslm-1.5b" selected>ESLM-1.5B (Local Metal • Fast)</option>
-                <option value="eslm-3b">ESLM-3B (Local Metal • Deep Reasoning)</option>
-                <option value="eslm-offline">ESLM-Offline (Deterministic Scientific Synthesis)</option>
+                <option value="gemini-2.5-flash" selected>Vertex AI / Gemini 2.5 Flash (Cloud)</option>
+                <option value="gemini-2.5-pro">Vertex AI / Gemini 2.5 Pro (Cloud Deep Reasoning)</option>
+                <option value="gpt-4.1-mini">OpenAI GPT-4.1 Mini (Cloud)</option>
+                <option value="gpt-4o">OpenAI GPT-4o (Cloud)</option>
               </select>
               <select id="eaieModeSelect" class="eaie-select" onchange="app.eaieChangeMode(this.value)">
                 <option value="autonomous_research" selected>Autonomous Scientific Research</option>
@@ -837,7 +918,7 @@
                 <span id="seqLengthCount" class="seq-char-count">0 characters</span>
               </div>
               <textarea id="seqTextarea" name="sequence" rows="9" class="code-font" required
-                placeholder=">sp|P19921|ATZA_PSEUD Atrazine chlorohydrolase&#10;MKWVTFISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQ..."></textarea>
+                placeholder=">sp|P72156|ATZA_PSEUD Atrazine chlorohydrolase&#10;MQTLSIQHGTLVTMDQYRRVLGDSWVHVQDGRIVALGVHAESVPPPADRVIDARGKVVLPG..."></textarea>
             </div>
 
             <div class="button-row">
@@ -870,13 +951,37 @@
     ════════════════════════════════════════════════════ -->
     <section id="tab-pathways" class="tab-pane hidden" role="tabpanel">
       <div class="pathways-header">
-        <div class="eyebrow-badge">BIOCHEMICAL REFERENCE DIRECTORY</div>
-        <h2>🗺️ Pesticide Degradation Enzymes &amp; Biochemical Pathways</h2>
+        <div class="eyebrow-badge">SCIENTIFICALLY CONSERVATIVE TRANSFORMATION-PATHWAY ENGINE</div>
+        <h2>🗺️ Pesticide Transformation Pathways &amp; Evidence Quality</h2>
         <p class="section-desc">
-          Reference catalog of major soil enzyme families, active site cofactors, and multistep enzymatic reaction
-          cascades
-          responsible for transforming recalcitrant agricultural xenobiotics into non-toxic metabolites.
+          Constructs compartment-isolated (soil / water / plant / animal) degradation pathways strictly from experimental or regulatory evaluations (FAO/JMPR, EFSA, UniProt, PubMed).
+          Never infers generic hydrolysis → hydroxylation → ring cleavage → TCA cycle templates or unverified EC numbers.
         </p>
+      </div>
+
+      <!-- Interactive Conservative Pathway Builder -->
+      <div class="panel" style="margin-bottom: 20px; border-left: 4px solid #0A84FF;">
+        <h3 style="margin-top:0;">🔬 Build Conservative Pesticide Transformation Pathway</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+          <input type="text" id="conservativePathwayInput" value="Fluopyram" placeholder="Enter pesticide (e.g. Fluopyram, Dicamba, Atrazine, Acetochlor, Aminopyralid)..." style="flex:1 1 240px;">
+          <select id="conservativeEnvSelect" class="form-select" style="max-width: 190px;">
+            <option value="soil">Environment: soil</option>
+            <option value="water">Environment: water</option>
+            <option value="plant">Environment: plant</option>
+            <option value="animal">Environment: animal</option>
+            <option value="microbial_culture">Environment: microbial_culture</option>
+          </select>
+          <button type="button" id="runConservativePathwayBtn" class="btn btn-primary btn-sm">Analyze Conservative Pathway</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; font-size:11.5px;">
+          <span style="color:var(--text-muted);">Examples:</span>
+          <button type="button" class="chip-btn" onclick="app.queryConservativePathway('Fluopyram','soil')">Fluopyram (soil)</button>
+          <button type="button" class="chip-btn" onclick="app.queryConservativePathway('Dicamba','soil')">Dicamba (soil)</button>
+          <button type="button" class="chip-btn" onclick="app.queryConservativePathway('Atrazine','soil')">Atrazine (soil)</button>
+          <button type="button" class="chip-btn" onclick="app.queryConservativePathway('Aminopyralid','soil')">Aminopyralid (insufficient evidence)</button>
+          <button type="button" class="chip-btn" onclick="app.queryConservativePathway('Fluopyram','animal')">Fluopyram (animal — Rule 7 check)</button>
+        </div>
+        <div id="pathwaysConservativeResultContainer" style="margin-top: 14px;"></div>
       </div>
 
       <div class="section-title-wrap">
@@ -888,8 +993,8 @@
       <div class="section-title-wrap" style="margin-top: 32px;">
         <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;">
           <div>
-            <h3>Multistep Biodegradation Cascades (<span id="pathwaysCountBadge">167</span>)</h3>
-            <span class="section-sub">From Parent Compound to Final Mineralization across All Chemical Classes</span>
+            <h3>Conservative Biodegradation Profiles (<span id="pathwaysCountBadge">167</span>)</h3>
+            <span class="section-sub">Evidence-Checked Metabolite &amp; Enzyme Proof Separation across All Chemical Classes</span>
           </div>
         </div>
       </div>
@@ -1079,83 +1184,6 @@
     </section>
 
     <!-- ════════════════════════════════════════════════════
-         TAB 8: ENZYME DISCOVERY & HOMOLOGY
-    ════════════════════════════════════════════════════ -->
-    <section id="tab-discovery" class="tab-pane hidden" role="tabpanel">
-      <div class="lab-header">
-        <div class="eyebrow-badge">HOMOLOGY &amp; BIOLOGICAL CANDIDATE MINING</div>
-        <h2>🔎 Enzyme Candidate Discovery</h2>
-        <p class="section-desc">
-          Query candidate enzymes across UniProtKB, BRENDA, and RCSB PDB with proven catalytic activity
-          against pesticide functional classes, filtering by organism domain and kinetic turnover rates.
-        </p>
-      </div>
-
-      <div class="history-controls-bar">
-        <div class="search-input-wrap">
-          <input type="text" id="discoverySearchInput" placeholder="Search by compound, enzyme family, or EC (e.g. atrazine, EC 3.8.1.8, carboxylesterase)...">
-          <span class="search-icon">🔍</span>
-        </div>
-        <select id="discoveryDomainSelect" class="form-select" style="max-width: 180px;">
-          <option value="all">All Kingdoms</option>
-          <option value="bacteria">Bacteria Only</option>
-          <option value="fungi">Fungi Only</option>
-          <option value="archaea">Archaea Only</option>
-        </select>
-        <button type="button" id="runDiscoverySearchBtn" class="btn btn-primary btn-sm">Mine Candidates</button>
-      </div>
-
-      <div class="history-table-card panel">
-        <table class="history-table">
-          <thead>
-            <tr>
-              <th>Candidate Name</th>
-              <th>EC Number</th>
-              <th>Host Organism</th>
-              <th>Km (μM)</th>
-              <th>kcat (s⁻¹)</th>
-              <th>Efficiency (M⁻¹s⁻¹)</th>
-              <th>Resolution / PDB</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="discoveryTableBody">
-            <tr>
-              <td><strong>AtzA (Chlorohydrolase)</strong></td>
-              <td>EC 3.8.1.8</td>
-              <td>Pseudomonas sp. ADP</td>
-              <td>140 μM</td>
-              <td>4.2 s⁻¹</td>
-              <td>3.0 × 10⁴</td>
-              <td><a href="https://www.rcsb.org/structure/4MBK" target="_blank" style="color:var(--text-primary); text-decoration:underline;">4MBK (2.1 Å)</a></td>
-              <td><button type="button" class="btn btn-secondary btn-sm send-to-denovo-btn" data-candidate="AtzA">Send to De Novo Lab</button></td>
-            </tr>
-            <tr>
-              <td><strong>OpdA (Phosphotriesterase)</strong></td>
-              <td>EC 3.1.8.1</td>
-              <td>Agrobacterium radiobacter</td>
-              <td>65 μM</td>
-              <td>56 s⁻¹</td>
-              <td>8.6 × 10⁵</td>
-              <td><a href="https://www.rcsb.org/structure/2HZY" target="_blank" style="color:var(--text-primary); text-decoration:underline;">2HZY (1.9 Å)</a></td>
-              <td><button type="button" class="btn btn-secondary btn-sm send-to-denovo-btn" data-candidate="OpdA">Send to De Novo Lab</button></td>
-            </tr>
-            <tr>
-              <td><strong>CarbH (Carboxylesterase)</strong></td>
-              <td>EC 3.1.1.1</td>
-              <td>Rhodococcus erythropolis</td>
-              <td>82 μM</td>
-              <td>18.5 s⁻¹</td>
-              <td>2.3 × 10⁵</td>
-              <td><a href="https://www.rcsb.org/structure/1Q07" target="_blank" style="color:var(--text-primary); text-decoration:underline;">1Q07 (1.7 Å)</a></td>
-              <td><button type="button" class="btn btn-secondary btn-sm send-to-denovo-btn" data-candidate="CarbH">Send to De Novo Lab</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ════════════════════════════════════════════════════
          TAB 9: 3D PROTEIN STRUCTURE VIEWER
     ════════════════════════════════════════════════════ -->
     <section id="tab-structure-viewer" class="tab-pane hidden" role="tabpanel">
@@ -1170,7 +1198,7 @@
 
       <div class="history-controls-bar">
         <div class="search-input-wrap">
-          <input type="text" id="pdbIdInput" placeholder="Enter PDB ID (e.g. 4MBK, 2HZY, 1Q07) or UniProt accession..." value="4MBK">
+          <input type="text" id="pdbIdInput" placeholder="Enter verified PDB ID (e.g. 4V1X, 1HZY, 3GL2, 1CV2) or UniProt accession..." value="4V1X">
           <span class="search-icon">🧬</span>
         </div>
         <button type="button" id="loadStructureBtn" class="btn btn-primary btn-sm">Load 3D Coordinates</button>
@@ -1179,8 +1207,8 @@
       <div class="studio-grid" style="grid-template-columns: 1fr 380px;">
         <div class="res-card panel" style="min-height: 480px; display: flex; flex-direction: column;">
           <div class="card-top-row">
-            <h3 id="structureTitleDisplay">PDB 4MBK: AtzA Chlorohydrolase</h3>
-            <span class="badge" id="structureResolutionDisplay">2.10 Å Resolution</span>
+            <h3 id="structureTitleDisplay">PDB 4V1X: Atrazine Chlorohydrolase (AtzA)</h3>
+            <span class="badge" id="structureResolutionDisplay">2.20 Å Resolution</span>
           </div>
           <!-- 3D Mol Canvas Embed or Interactive Graphic -->
           <div id="structureCanvasWrap" style="flex: 1; min-height: 380px; border-radius: var(--radius-md); background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.12); position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-top: 14px;">
@@ -1189,7 +1217,7 @@
               <div style="font-size: 48px; margin-bottom: 8px;">🧬</div>
               <h4 style="color:#FFF;">Interactive 3D Protein Canvas</h4>
               <p style="color:rgba(255,255,255,0.7); font-size:12px; max-width: 420px; margin: 4px auto 14px;">
-                Crystallographic coordinates loaded for <strong>PDB 4MBK</strong> (AtzA). Ribbon cartoon with catalytic triad highlighted.
+                Target experimental coordinates for <strong>PDB 4V1X</strong> (AtzA). Click Load 3D Coordinates to fetch verified RCSB PDB metadata.
               </p>
               <div style="display: inline-flex; gap: 8px;">
                 <span class="badge" style="background: rgba(30,144,255,0.3); color:#FFF; border: 1px solid rgba(30,144,255,0.6);">pLDDT: 92.4 (Very High)</span>
@@ -1330,30 +1358,30 @@
         <div class="res-card panel">
           <div class="card-top-row">
             <span class="badge" style="background:#FFFFFF; color:#000; font-weight:800;">Experimental Study</span>
-            <span class="badge">PMID: 9845012</span>
+            <span class="badge">PMID: 8759853</span>
           </div>
-          <h4 style="margin: 10px 0 6px;">Purification and Characterization of Atrazine Chlorohydrolase (AtzA) from Pseudomonas sp. ADP</h4>
+          <h4 style="margin: 10px 0 6px;">Atrazine chlorohydrolase from Pseudomonas sp. strain ADP: gene sequence, enzyme purification, and protein characterization</h4>
           <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-            de Souza ML, Sadowsky MJ, Wackett LP. <em>J. Bacteriol.</em> 1998. Demonstrated 99.4% dechlorination within 24h at pH 7.2 in fertile soil slurries.
+            de Souza ML, Sadowsky MJ, Wackett LP. <em>J. Bacteriol.</em> 1996. Verified AtzA gene sequence (UniProt P72156) and atrazine hydrolytic dechlorination.
           </p>
           <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
-            <span>Kinetic Rate: kcat 4.2 s⁻¹</span>
-            <a href="https://pubmed.ncbi.nlm.nih.gov/9845012" target="_blank" style="color:var(--text-primary); text-decoration:underline;">View in PubMed ↗</a>
+            <span>Primary Experimental Reference</span>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/8759853" target="_blank" style="color:var(--text-primary); text-decoration:underline;">View in PubMed ↗</a>
           </div>
         </div>
 
         <div class="res-card panel">
           <div class="card-top-row">
             <span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Review Paper</span>
-            <span class="badge">PMID: 25783210</span>
+            <span class="badge">PMID: 16594965</span>
           </div>
-          <h4 style="margin: 10px 0 6px;">Microbial Enzymes in the Remediation of Agricultural Pesticides in Soil Matrices</h4>
+          <h4 style="margin: 10px 0 6px;">Microbial degradation of organophosphorus compounds</h4>
           <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-            Scott C, Pandey G, Mabbitt SR. <em>Curr. Opin. Biotechnol.</em> 2015. Comprehensive comparison of organophosphate hydrolases, atrazine dechlorinases, and laccases.
+            Singh BK, Walker A. <em>FEMS Microbiol Rev.</em> 2006. Comprehensive peer-reviewed review of bacterial phosphotriesterase degradation pathways.
           </p>
           <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
-            <span>Broad-spectrum Review</span>
-            <a href="https://pubmed.ncbi.nlm.nih.gov/25783210" target="_blank" style="color:var(--text-primary); text-decoration:underline;">View in PubMed ↗</a>
+            <span>Secondary Review Citation</span>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/16594965" target="_blank" style="color:var(--text-primary); text-decoration:underline;">View in PubMed ↗</a>
           </div>
         </div>
       </div>
@@ -1729,7 +1757,7 @@ The engineered candidate **AtzA-Des2 (L106A + F272V)** is recommended:
             <h3>Computational Tool Adapters</h3>
           </div>
           <p style="font-size:12px; color:var(--text-secondary); margin-bottom:14px;">
-            The engine connects to external CLI binaries when installed in your system PATH, or gracefully uses analytical biophysical heuristics when uninstalled.
+            Heavy bioinformatics, structural modeling, and molecular docking execute strictly inside remote Google Cloud Run Jobs / Cloud Batch containers. Local MacBook execution and silent fallbacks are disabled.
           </p>
           <div class="history-table-card">
             <table class="history-table">
@@ -1744,32 +1772,32 @@ The engineered candidate **AtzA-Des2 (L106A + F272V)** is recommended:
                 <tr>
                   <td><strong>BLAST+ / MMseqs2</strong></td>
                   <td>Sequence Homology Mining</td>
-                  <td><span class="badge" style="background:#FFFFFF; color:#000; font-weight:800;">Ready / Fallback</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Remote Cloud Worker Required</span></td>
                 </tr>
                 <tr>
                   <td><strong>RDKit</strong></td>
                   <td>Cheminformatics &amp; Scissile Bonds</td>
-                  <td><span class="badge" style="background:#FFFFFF; color:#000; font-weight:800;">Ready / Fallback</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Remote Cloud Worker Required</span></td>
                 </tr>
                 <tr>
                   <td><strong>AlphaFold / ESMFold</strong></td>
                   <td>3D Coordinates &amp; pLDDT</td>
-                  <td><span class="badge" style="background:#FFFFFF; color:#000; font-weight:800;">API Ready</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Remote Cloud Worker Required</span></td>
                 </tr>
                 <tr>
                   <td><strong>ProteinMPNN / RFdiffusion</strong></td>
                   <td>Backbone &amp; Sequence De Novo Design</td>
-                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Standby</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Cloud Batch GPU Required</span></td>
                 </tr>
                 <tr>
                   <td><strong>AutoDock Vina</strong></td>
                   <td>Substrate Binding Affinity</td>
-                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Standby</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Remote Cloud Worker Required</span></td>
                 </tr>
                 <tr>
                   <td><strong>Rosetta ddG / GROMACS</strong></td>
                   <td>Molecular Dynamics &amp; Stability</td>
-                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Standby</span></td>
+                  <td><span class="badge" style="background:rgba(255,255,255,0.15); color:#FFF; font-weight:700;">Cloud Batch GPU Required</span></td>
                 </tr>
               </tbody>
             </table>
@@ -1778,72 +1806,57 @@ The engineered candidate **AtzA-Des2 (L106A + F272V)** is recommended:
 
         <div class="panel">
           <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center;">
-            <h3>EnzySoil Language Model (ESLM) &amp; Hardware Diagnostics</h3>
-            <span class="badge" style="background:#10b981; color:#fff; font-weight:700;">100% On-Device Local</span>
+            <h3>Cloud Compute &amp; AI Infrastructure</h3>
+            <span id="cloudModeBadge" class="badge" style="background:#2563eb; color:#fff; font-weight:700;">Cloud-Only • Local Compute Disabled</span>
           </div>
 
           <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:12px; margin-bottom:14px;">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; font-size:12px;">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; font-size:12px;">
               <div>
-                <span style="color:var(--text-secondary); display:block;">SoC Platform</span>
-                <strong id="eslmPlatformText">Apple M3 (8 Cores)</strong>
-              </div>
-              <div>
-                <span style="color:var(--text-secondary); display:block;">GPU / Metal</span>
-                <strong id="eslmGpuText">M3 GPU (Metal 3)</strong>
+                <span style="color:var(--text-secondary); display:block;">Execution Role</span>
+                <strong id="cloudExecutionModeText">Thin Client (No Local Compute)</strong>
               </div>
               <div>
-                <span style="color:var(--text-secondary); display:block;">Unified Memory</span>
-                <strong id="eslmMemoryText">8.0 GB Total</strong>
+                <span style="color:var(--text-secondary); display:block;">Cloud AI Inference</span>
+                <strong id="cloudAiStatusText">Checking...</strong>
               </div>
               <div>
-                <span style="color:var(--text-secondary); display:block;">Inference Speed</span>
-                <strong id="eslmSpeedText">~52.0 tok/s</strong>
+                <span style="color:var(--text-secondary); display:block;">Remote Cloud Worker</span>
+                <strong id="cloudWorkerStatusText">Checking...</strong>
               </div>
-            </div>
-
-            <div style="margin-top:10px;">
-              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-secondary); margin-bottom:3px;">
-                <span>Memory Allocation (<span id="eslmMemUsedText">4.2 GB</span> / 8.0 GB)</span>
-                <span id="eslmHeadroomText" style="color:#10b981;">3.8 GB Free Headroom</span>
-              </div>
-              <div style="width:100%; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden;">
-                <div id="eslmMemBar" style="width:52%; height:100%; background:linear-gradient(90deg, #10b981, #6366f1); transition:width 0.4s ease;"></div>
+              <div>
+                <span style="color:var(--text-secondary); display:block;">Cloud Database</span>
+                <strong id="cloudDbStatusText">Checking...</strong>
               </div>
             </div>
           </div>
 
           <div class="field-group">
-            <label for="eslmVariantSelect">Active Model Variant:</label>
-            <select id="eslmVariantSelect" class="form-select" onchange="app.eslmSwitchVariant(this.value)">
-              <option value="eslm-1.5b" selected>ESLM-1.5B (Local Metal • Qwen2.5-1.5B Base • 1.08 GB)</option>
-              <option value="eslm-3b">ESLM-3B (Local Metal • Llama-3.2-3B Base • 1.98 GB)</option>
-              <option value="eslm-offline">ESLM-Offline (Deterministic Scientific Synthesis • In-Process)</option>
-            </select>
+            <label for="remoteBackendUrlInput">Remote Cloud API URL (Google Cloud Run):</label>
+            <input id="remoteBackendUrlInput" type="url" class="form-input" placeholder="https://enzysoil-api-xxxxx-uc.a.run.app" />
             <p style="font-size:11px; color:var(--text-secondary); margin-top:4px;">
-              <strong>Honest Attribution Notice:</strong> Foundation model weights are open-weight architectures (Alibaba Qwen / Meta Llama).
-              Domain fine-tuning, catalytic invariant constraints, and ES-SVE 10 Quality Gates are proprietary to EnzySoil AI.
+              Leave blank when served directly from Cloud Run. Localhost/127.0.0.1 compute targets and local Metal/Ollama fallbacks are blocked.
             </p>
           </div>
 
           <div class="field-group">
-            <label>Scientific Database APIs (.env):</label>
+            <label>Recommended Google Cloud Architecture:</label>
             <ul style="font-size:12px; color:var(--text-secondary); line-height:1.7; margin-top:4px;">
-              <li>PubMed &amp; NCBI Entrez: <strong>Active (Evidence Retrieval)</strong></li>
-              <li>PubChem &amp; UniProt: <strong>Active (Identity &amp; Homology)</strong></li>
-              <li>PPDB Biochemical Pathways: <strong>Curated In-Memory (784+ Compounds)</strong></li>
-              <li>M-CSA Catalytic Atlas: <strong>Active (Active-Site Invariant Protection)</strong></li>
-              <li>External LLM APIs (Gemini/OpenAI/Claude): <strong style="color:#ef4444;">PURGED (Zero External Data Transmission)</strong></li>
+              <li>API &amp; Thin UI Gateway: <strong>Google Cloud Run</strong></li>
+              <li>Cloud AI Reasoning: <strong>Vertex AI (Gemini) / OpenAI / Anthropic</strong> (via Secret Manager)</li>
+              <li>Async CPU &amp; Batch Chemistry: <strong>Cloud Tasks + Cloud Run Jobs</strong></li>
+              <li>De Novo GPU Modeling: <strong>Google Cloud Batch (NVIDIA L4 GPU)</strong></li>
+              <li>Persistent Store &amp; Artifacts: <strong>Cloud SQL PostgreSQL + GCS</strong></li>
             </ul>
           </div>
 
           <div class="action-buttons-group" style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="app.eslmRefreshDiagnostics()">🔄 Refresh Telemetry</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="app.eslmPrepareTraining()">🧬 Generate Fine-Tuning Dataset</button>
-            <button type="button" class="btn btn-danger btn-sm" onclick="app.eslmUnloadModel()">⏏️ Unload Model</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="app.saveRemoteBackendUrl()">Save Cloud URL</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="app.refreshCloudStatus()">Refresh Cloud Status</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="app.resetRemoteBackendUrl()">Use Same-Origin Gateway</button>
           </div>
 
-          <div id="eslmTelemetryStatus" style="font-size:11px; color:var(--text-secondary); margin-top:10px; display:none;"></div>
+          <div id="cloudInfraStatusMsg" style="font-size:11px; color:var(--text-secondary); margin-top:10px; display:none;"></div>
         </div>
       </div>
     </section>

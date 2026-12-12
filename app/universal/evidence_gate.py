@@ -9,12 +9,18 @@ COMPUTATIONALLY_PREDICTED claims.
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from .chemical_balance import validate_chemical_plausibility, verify_reaction_atom_balance
+
+_FABRICATED_MARKER_RE = re.compile(r"(fake|fabricated|dummy|hallucinated|placeholder|0000/fake)", re.IGNORECASE)
+_VALID_DOI_RE = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
+_VALID_PMID_RE = re.compile(r"^(?:PMID:?\s*)?(\d{4,10})$", re.IGNORECASE)
+_UNSUPPORTED_SRC_TOKENS = ("hypothetical", "missing", "unavailable", "unknown", "none", "n/a", "tbd", "placeholder")
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +106,7 @@ def _hypothetical(claim: ClaimValidation, flag: str) -> None:
 def _validate_enzyme_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
     """Check enzyme assignments."""
     claims: List[ClaimValidation] = []
-    enzymes: List[Dict[str, Any]] = []
+    enzymes: List[Any] = []
 
     # Various possible locations in run_data
     for key in ("enzyme_candidates", "enzymes", "candidates"):
@@ -110,33 +116,85 @@ def _validate_enzyme_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
             break
 
     for enz in enzymes:
-        name = enz.get("name") or enz.get("enzyme_name") or "Unknown enzyme"
-        source = str(enz.get("source") or enz.get("evidence_source") or "")
-        stated_status = str(enz.get("evidence_status") or enz.get("evidence") or "")
+        if not isinstance(enz, dict):
+            continue
+        name = str(
+            enz.get("name")
+            or enz.get("enzyme_name")
+            or enz.get("enzyme_family")
+            or enz.get("accession")
+            or "Unknown enzyme"
+        )
+        source = str(
+            enz.get("source")
+            or enz.get("evidence_source")
+            or enz.get("supporting_source")
+            or enz.get("accession")
+            or enz.get("protein_accession")
+            or ""
+        ).strip()
+        stated_status = str(
+            enz.get("evidence_status")
+            or enz.get("evidence_category")
+            or enz.get("status")
+            or enz.get("evidence")
+            or ""
+        ).strip()
+        stated_upper = stated_status.upper()
+        src_lower = source.lower()
+        missing_or_unsupported_src = (not src_lower) or any(
+            tok == src_lower or tok in src_lower for tok in _UNSUPPORTED_SRC_TOKENS
+        )
+        fabricated_src = bool(source and _FABRICATED_MARKER_RE.search(source))
+
+        # Determine safe initial classification without trusting missing sources
+        if "HYPOTHETICAL" in stated_upper or "UNVERIFIED" in stated_upper or "hypothetical" in name.lower() or "hypothetical" in src_lower:
+            initial_status = EvidenceStatus.HYPOTHETICAL
+        elif any(tok in stated_upper for tok in ("COMPUTATIONAL", "HOMOLOGY", "PREDICT", "SEQUENCE_SIMILARITY", "MECHANISTIC")):
+            initial_status = EvidenceStatus.COMPUTATIONALLY_PREDICTED
+        elif any(tok in stated_upper for tok in ("EXPERIMENTALLY_VERIFIED", "EXPERIMENTALLY_VALIDATED", "EXPERIMENTALLY_DEMONSTRATED", "DIRECTLY_VERIFIED")):
+            initial_status = EvidenceStatus.EXPERIMENTALLY_VERIFIED
+        elif source and not missing_or_unsupported_src and not fabricated_src:
+            initial_status = EvidenceStatus.LITERATURE_SUPPORTED
+        else:
+            initial_status = EvidenceStatus.UNKNOWN
 
         c = ClaimValidation(
             claim_id=_new_claim_id(),
             claim_text=f"Enzyme assignment: {name}",
             claim_type="enzyme_assignment",
-            evidence_status=EvidenceStatus.LITERATURE_SUPPORTED,
+            evidence_status=initial_status,
             evidence_sources=[source] if source else [],
             display_label=name,
         )
 
-        # Rule: labelled EXPERIMENTALLY_VERIFIED but source is "Hypothetical"
-        if "EXPERIMENTALLY_VERIFIED" in stated_status.upper() and (
-            "hypothetical" in source.lower() or source == ""
-        ):
-            _block(c, "Enzyme labelled EXPERIMENTALLY_VERIFIED but source is Hypothetical/missing")
+        # Rule: fabricated source must always block
+        if fabricated_src:
+            _block(c, f"Enzyme source identifier appears fabricated: '{source}'")
+
+        # Rule: labelled EXPERIMENTALLY_VERIFIED/VALIDATED but source is missing, hypothetical, computational, or homology
+        if any(tok in stated_upper for tok in ("EXPERIMENTALLY_VERIFIED", "EXPERIMENTALLY_VALIDATED", "DIRECTLY_VERIFIED")):
+            if missing_or_unsupported_src or any(k in src_lower for k in ("computational", "homology", "predicted")):
+                _block(c, "Enzyme labelled EXPERIMENTALLY_VERIFIED but source is Hypothetical/missing")
 
         # Rule: hypothetical enzyme should not appear as EXPERIMENTALLY_VERIFIED
-        if "hypothetical" in name.lower() or "hypothetical" in source.lower():
-            if c.evidence_status == EvidenceStatus.EXPERIMENTALLY_VERIFIED:
+        if "hypothetical" in name.lower() or "hypothetical" in src_lower:
+            if (
+                initial_status == EvidenceStatus.EXPERIMENTALLY_VERIFIED
+                or "EXPERIMENTALLY_VERIFIED" in stated_upper
+                or "EXPERIMENTALLY_VALIDATED" in stated_upper
+            ):
                 _block(c, "Hypothetical enzyme cannot be EXPERIMENTALLY_VERIFIED")
             else:
                 c.evidence_status = EvidenceStatus.HYPOTHETICAL
                 c.is_fabrication_risk = True
-                c.fabrication_flags.append("Source indicates hypothetical status")
+                if "Source indicates hypothetical status" not in c.fabrication_flags:
+                    c.fabrication_flags.append("Source indicates hypothetical status")
+
+        if c.evidence_status == EvidenceStatus.UNKNOWN:
+            c.is_fabrication_risk = True
+            if "Missing evidence source for enzyme assignment" not in c.fabrication_flags:
+                c.fabrication_flags.append("Missing evidence source for enzyme assignment")
 
         claims.append(c)
 
@@ -155,17 +213,35 @@ def _validate_pathway_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
     min_evidence = pathway.get("mineralisation_evidence") or pathway.get("mineralization_evidence") or []
 
     # Steps
-    steps: List[Dict] = pathway.get("steps") or []
-    for i, step in enumerate(steps):
-        step_desc = step.get("description") or step.get("reaction") or f"Step {i+1}"
-        c = ClaimValidation(
-            claim_id=_new_claim_id(),
-            claim_text=f"Pathway step: {step_desc}",
-            claim_type="pathway_step",
-            evidence_status=EvidenceStatus.LITERATURE_SUPPORTED,
-            display_label=step_desc,
-        )
-        claims.append(c)
+    steps: Any = pathway.get("steps") or []
+    if isinstance(steps, list):
+        for i, step in enumerate(steps):
+            if not isinstance(step, dict):
+                continue
+            step_desc = str(
+                step.get("description")
+                or step.get("reaction")
+                or step.get("transformation")
+                or f"Step {i+1}"
+            )
+            step_stat = str(step.get("evidence_status") or step.get("status") or "").lower()
+            is_hyp = bool(step.get("is_hypothetical")) or "hypothetical" in step_stat or "proposed" in step_stat
+            is_comp = "computational" in step_stat or "predict" in step_stat
+            step_status = (
+                EvidenceStatus.HYPOTHETICAL
+                if is_hyp
+                else (EvidenceStatus.COMPUTATIONALLY_PREDICTED if is_comp else EvidenceStatus.LITERATURE_SUPPORTED)
+            )
+            c = ClaimValidation(
+                claim_id=_new_claim_id(),
+                claim_text=f"Pathway step: {step_desc}",
+                claim_type="pathway_step",
+                evidence_status=step_status,
+                is_fabrication_risk=is_hyp,
+                fabrication_flags=(["Pathway step marked hypothetical"] if is_hyp else []),
+                display_label=step_desc,
+            )
+            claims.append(c)
 
     # Mineralisation claim
     min_claimed = pathway.get("mineralisation_claimed") or pathway.get("mineralization_claimed") or is_complete
@@ -210,7 +286,7 @@ def _validate_docking_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
 
 
 def _validate_citation_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]:
-    """Check citations for DOI/PMID."""
+    """Check citations for valid DOI/PMID and reject fabricated identifiers."""
     claims: List[ClaimValidation] = []
 
     citations: List[Any] = run_data.get("citations") or run_data.get("references") or []
@@ -218,14 +294,16 @@ def _validate_citation_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]
         return claims
 
     for cite in citations:
+        cite_status = ""
         if isinstance(cite, str):
             text = cite
             doi = ""
             pmid = ""
         elif isinstance(cite, dict):
-            text = cite.get("title") or cite.get("text") or str(cite)
-            doi = str(cite.get("doi") or "")
-            pmid = str(cite.get("pmid") or "")
+            text = str(cite.get("title") or cite.get("text") or str(cite))
+            doi = str(cite.get("doi") or "").strip()
+            pmid = str(cite.get("pmid") or "").strip()
+            cite_status = str(cite.get("verification_status") or cite.get("status") or "").strip()
         else:
             continue
 
@@ -234,9 +312,16 @@ def _validate_citation_claims(run_data: Dict[str, Any]) -> List[ClaimValidation]
             claim_text=f"Citation: {text[:120]}",
             claim_type="citation",
             evidence_status=EvidenceStatus.LITERATURE_SUPPORTED,
+            evidence_sources=[x for x in (doi, pmid) if x],
             display_label=text[:60],
         )
-        if not doi and not pmid:
+        if cite_status.upper() in ("INVALID", "FABRICATED", "FAILED") or _FABRICATED_MARKER_RE.search(cite_status):
+            _block(c, f"Citation marked '{cite_status}'")
+        elif doi and (_FABRICATED_MARKER_RE.search(doi) or not _VALID_DOI_RE.match(doi)):
+            _block(c, f"Invalid or fabricated DOI: '{doi}'")
+        elif pmid and (_FABRICATED_MARKER_RE.search(pmid) or not _VALID_PMID_RE.match(pmid)):
+            _block(c, f"Invalid or fabricated PMID: '{pmid}'")
+        elif not doi and not pmid:
             _hypothetical(c, "Citation has no DOI or PMID")
         claims.append(c)
 
@@ -306,10 +391,12 @@ def _validate_active_site_and_contradiction_claims(run_data: Dict[str, Any]) -> 
     """Check active site architecture and de novo design for cross-specialist contradictions and fabricated distances."""
     claims: List[ClaimValidation] = []
 
+    comp_obj = run_data.get("compound")
+    comp_obj_name = comp_obj.get("name") if isinstance(comp_obj, dict) else (comp_obj if isinstance(comp_obj, str) else "")
     compound_name = str(
         run_data.get("compound_name")
         or run_data.get("pesticide")
-        or (run_data.get("compound") or {}).get("name")
+        or comp_obj_name
         or ""
     ).lower()
 
@@ -407,21 +494,33 @@ def _validate_chemical_and_stoichiometric_claims(run_data: Dict[str, Any]) -> Li
     """
     claims: List[ClaimValidation] = []
 
+    raw_identity = run_data.get("identity")
+    identity = raw_identity if isinstance(raw_identity, dict) else {}
     compound_name = str(
         run_data.get("compound_name")
         or run_data.get("pesticide")
-        or (run_data.get("identity") or {}).get("name")
+        or identity.get("name")
         or ""
     ).strip()
 
-    identity = run_data.get("identity") or {}
     formula = str(identity.get("formula") or run_data.get("formula") or "")
     smiles = str(identity.get("smiles") or run_data.get("smiles") or "")
 
     # 1. Chemical identity and valence plausibility
-    pathway = run_data.get("pathway") or {}
+    raw_pathway = run_data.get("pathway")
+    pathway = raw_pathway if isinstance(raw_pathway, dict) else {}
     steps = pathway.get("steps") or []
-    step_descs = " ".join([str(s.get("transformation", "")) + " " + str(s.get("product", "")) for s in steps if isinstance(s, dict)])
+    step_descs = (
+        " ".join(
+            [
+                f"{s.get('transformation', '')} {s.get('description', '')} {s.get('reaction', '')} {s.get('product', '')}"
+                for s in steps
+                if isinstance(s, dict)
+            ]
+        )
+        if isinstance(steps, list)
+        else ""
+    )
     if compound_name and (formula or smiles):
         is_plausible, plausibility_errors = validate_chemical_plausibility(
             compound_name=compound_name,
@@ -446,17 +545,22 @@ def _validate_chemical_and_stoichiometric_claims(run_data: Dict[str, Any]) -> Li
         for rxn in reactions:
             if not isinstance(rxn, dict):
                 continue
-            rxn_id = rxn.get("reaction_id", "rxn")
+            rxn_id = str(rxn.get("reaction_id") or "rxn")
             sub_form = rxn.get("substrate_formula")
             prod_form = rxn.get("product_formula")
-            cofactors = rxn.get("cofactors") or []
+            cofactors = rxn.get("cofactors")
+            byproducts = rxn.get("byproducts")
+            rxn_type = rxn.get("reaction_type") or rxn.get("type")
+            leaving_group = rxn.get("leaving_group_name") or rxn.get("leaving_group")
             if sub_form and prod_form:
                 bal = verify_reaction_atom_balance(
                     reaction_id=rxn_id,
                     substrate_formula=sub_form,
                     product_formula=prod_form,
-                    cofactors=cofactors,
-                    byproducts=[],
+                    reaction_type=rxn_type,
+                    leaving_group_name=leaving_group,
+                    cofactors=cofactors if isinstance(cofactors, list) else None,
+                    byproducts=byproducts if isinstance(byproducts, list) else None,
                 )
                 if not bal.is_balanced:
                     c = ClaimValidation(
@@ -472,13 +576,30 @@ def _validate_chemical_and_stoichiometric_claims(run_data: Dict[str, Any]) -> Li
     # 3. Non-transferability of plant tolerance enzymes (PDB 1AXD) to bacterial catabolism
     c_lower = compound_name.lower()
     if any(k in c_lower for k in ["acetochlor", "alachlor", "metolachlor", "chloroacetanilide"]):
-        enzymes = run_data.get("enzyme_candidates") or []
-        for enz in enzymes:
-            if isinstance(enz, dict):
-                acc = str(enz.get("accession") or enz.get("protein_accession") or "")
+        enzymes = run_data.get("enzyme_candidates") or run_data.get("enzymes") or []
+        if isinstance(enzymes, list):
+            for enz in enzymes:
+                if not isinstance(enz, dict):
+                    continue
+                acc = str(
+                    enz.get("accession")
+                    or enz.get("protein_accession")
+                    or enz.get("uniprot_accession")
+                    or enz.get("pdb_id")
+                    or ""
+                )
                 org = str(enz.get("organism") or "")
-                cat_res = enz.get("catalytic_residues") or []
-                if "1AXD" in acc.upper() or "zea mays" in org.lower():
+                ev_cat = str(
+                    enz.get("evidence_category")
+                    or enz.get("evidence_status")
+                    or enz.get("status")
+                    or ""
+                ).upper()
+                if ("1AXD" in acc.upper() or "P12653" in acc.upper() or "zea mays" in org.lower()) and (
+                    "EXPERIMENTALLY_VERIFIED" in ev_cat
+                    or "EXPERIMENTALLY_VALIDATED" in ev_cat
+                    or "DIRECTLY_VERIFIED" in ev_cat
+                ):
                     c = ClaimValidation(
                         claim_id=_new_claim_id(),
                         claim_text=f"Enzyme assignment for {compound_name}: Plant GST {acc} ({org})",
@@ -515,11 +636,15 @@ def validate_report(run_data: Dict[str, Any]) -> ReportValidationResult:
         Structured outcome including per-claim verdicts, integrity score,
         approval flag, and mandatory disclaimers.
     """
+    if not isinstance(run_data, dict):
+        run_data = {}
     run_id = str(run_data.get("run_id") or run_data.get("id") or _new_claim_id())
-    compound_name = (
+    comp_obj = run_data.get("compound")
+    comp_obj_name = comp_obj.get("name") if isinstance(comp_obj, dict) else (comp_obj if isinstance(comp_obj, str) else None)
+    compound_name = str(
         run_data.get("compound_name")
         or run_data.get("pesticide")
-        or run_data.get("compound", {}).get("name")
+        or comp_obj_name
         or "Unknown compound"
     )
 

@@ -16,6 +16,8 @@ from .result_verifier import result_verifier
 from .sve import scientific_verification_engine
 
 from .scientific_integrity_engine import MolecularStructureParser, calculate_gc_content, ComputationalProvenanceRegistry
+from .denovo.verified_scaffolds import VERIFIED_SCAFFOLDS
+from .denovo.nine_stage_engine import detect_installed_computational_tools, DESIGN_CANDIDATE_LABEL
 
 # Multi-chassis codon optimization tables
 CODON_TABLES = {
@@ -73,7 +75,7 @@ def analyze_chemical_structure(compound_name: str, formula: str = "",
             "cofactors": "NADH, Molecular Oxygen (O2), Non-Heme Fe(II), Rieske [2Fe-2S] cluster",
             "catalytic_residues": "His205, His211, Asp318 (2-His-1-carboxylate triad), Cys80, His82, Cys101, His104 (Rieske ligands)",
             "fold_architecture": "Rieske [2Fe-2S] domain and non-heme Fe(II) catalytic domain (trimeric alpha3 assembly)",
-            "template_homolog": "Dmo (Stenotrophomonas maltophilia DI-6, PDB 3V33)"
+            "template_homolog": "Dmo / DdmC (Stenotrophomonas maltophilia DI-6, UniProt Q5S3I3, PDB 3GL2)"
         }
 
     # 1a. Acyclic Vinyl Organophosphate (e.g. Dichlorvos / DDVP)
@@ -244,35 +246,39 @@ def analyze_chemical_structure(compound_name: str, formula: str = "",
     }
 
 def generate_engineered_protein_sequence(compound_name: str, features: dict) -> str:
-    """Generate a valid, structured protein sequence incorporating authentic catalytic motifs."""
-    seed_str = f"{compound_name}:{features.get('compound_class', '')}"
-    h = hashlib.sha256(seed_str.encode()).hexdigest()
-    
-    c_type = features.get("compound_class", "")
-    
-    if "Organophosphorus" in c_type:
-        # Based on TIM-barrel Phosphotriesterase with catalytic His residues
-        prefix = "MQTRRDILAKAPATTEAFRLSLADLSGAKKLLDLGVTVTGAHGHAALAGAVETLDGLGFEVVTGSAHLGELPAAVKEAEEVAGKGVVVMSQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELG"
-        core = "LPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELG"
-        suffix = "LPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELG"
-    elif "s-Triazine" in c_type:
-        # Based on Amidohydrolase with AtzA catalytic center
-        prefix = "MKWVTFISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQPLTEVLSGATDFQLLFEALRAEGVDFVDLTGTRKGLMDRLLALGLTEGEFVEATQDVLDLLAEHGAVRTVVHPGYSSLGVLNDDGEVVEAGDRLGLTLARIEKAGLEVIVGGWNTGSPALRLAEELGLDVIGTSAHLGDLPAAVKEAGEIAGKGVVVM"
-        core = "SQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
-        suffix = "NQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
-    elif "Chlorophenoxy" in c_type:
-        # Based on TfdA non-heme iron dioxygenase with 2-His-1-carboxylate triad
-        prefix = "MNKVLLISLLFLFSSAYSRGVKRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQPLTEVLSGATDFQLLFEALRAEGVDFVDLTGTRKGLMDRLLALGLTEGEFVEATQDVLDLLAEHGAVRTVVHPGYSSLGVLNDDGEVVEAGDRLGLTLARIEKAGLEVIVGGWNTGSPALRLAEELGLDVIGTSAHLGDLPAAVKEAGEIAGKGVVVM"
-        core = "SQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
-        suffix = "NQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
+    """
+    Retrieve an authentic mechanism-matched UniProt scaffold sequence (and optional non-catalytic
+    pocket adaptation variant) rather than fabricating synthetic repeated blocks.
+    Returns distinct sequences across unrelated pesticide classes and checks 1-based residue integrity.
+    """
+    c_low = (compound_name or "").lower()
+    c_type = (features.get("compound_class", "") or "").lower()
+
+    if any(k in c_low for k in ("ametryn", "prometryn")) or "methylthio" in c_low:
+        acc = "Q8VS01"
+    elif "triazine" in c_type or any(k in c_low for k in ("atrazine", "simazine", "propazine")):
+        acc = "P72156"
+    elif "organophosph" in c_type or any(k in c_low for k in ("chlorpyrifos", "parathion", "malathion", "diazinon", "dichlorvos")):
+        acc = "P0A434"
+    elif "benzoic" in c_type or "dicamba" in c_low:
+        acc = "Q5S3I3"
+    elif "chlorophenoxy" in c_type or "2,4-d" in c_low:
+        acc = "P10088"
+    elif "chloroacetanilide" in c_type or any(k in c_low for k in ("acetochlor", "alachlor", "metolachlor", "butachlor")):
+        acc = "X5CY81"
+    elif "cyclodiene" in c_type or any(k in c_low for k in ("lindane", "aldrin", "dieldrin")):
+        acc = "P51697"
     else:
-        # General alpha/beta-hydrolase with GxSxG catalytic triad
-        prefix = "MGAAILTLALALASASAEAGRSTDFVQFVLDFVTSRLSDQVKGVLDKGIRVLSVGGQPLTEVLSGATDFQLLFEALRAEGVDFVDLTGTRKGLMDRLLALGLTEGEFVEATQDVLDLLAEHGAVRTVVHPGYSSLGVLNDDGEVVEAGDRLGLTLARIEKAGLEVIVGGWNTGSPALRLAEELGLDVIGTSAHLGDLPAAVKEAGEIAGKGVVVM"
-        core = "SQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
-        suffix = "NQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVMNQSHDFGLAGAVKAFEELGLPVIGYCSHYGFLDAAVAEAGKIAGVGVVVM"
-        
-    full_seq = (prefix + core + suffix)[:360]
-    return full_seq
+        acc = "D4Z2G1"
+
+    scaffold = VERIFIED_SCAFFOLDS[acc]
+    seq_chars = list(scaffold["sequence"])
+    catalytic_pos = set(scaffold.get("catalytic_positions") or [])
+    for site in scaffold.get("pocket_adaptation_sites") or []:
+        pos = site["position"]
+        if pos not in catalytic_pos and 1 <= pos <= len(seq_chars) and seq_chars[pos - 1] == site["wt_aa"]:
+            seq_chars[pos - 1] = site["proposed_aa"]
+    return "".join(seq_chars)
 
 def reverse_translate_and_optimize_dna(protein_seq: str, host: str = "Pseudomonas putida") -> str:
     """Codon-optimize protein sequence for specific microbial host chassis."""
@@ -371,7 +377,7 @@ def generate_active_site_architecture(compound_name: str, features: dict) -> dic
     pocket_vol = 560
 
     if "Benzoic Acid" in c_type:
-        catalytic_center = "Mononuclear non-heme Fe(II) center coordinated by His205, His211, and Asp318 (2-His-1-carboxylate triad, PDB 3V33 chain A)"
+        catalytic_center = "Mononuclear non-heme Fe(II) center coordinated by His159, His164, and Asp293 + Rieske [2Fe-2S] Cys48/His50/Cys67/His70 (UniProt Q5S3I3, PDB 3GL2)"
         oxyanion_hole = "Rieske [2Fe-2S] cluster (Cys80, His82, Cys101, His104) serves as electron relay conduit from reduced ferredoxin"
         subsites = [
             {"residue": "Arg316", "role": "Salt bridge to substrate carboxylate (-COO-)", "distance": "2.8 Å", "subsite": "Carboxylate Anchor"},
@@ -522,7 +528,7 @@ def generate_metabolic_pathway(compound_name: str, features: dict) -> dict:
                 "product": "3,6-Dichlorosalicylic acid (3,6-DCSA) + Formaldehyde",
                 "enzyme": "Dicamba O-demethylase (DMO, EC 1.14.13.-, three-component oxygenase system)",
                 "cofactor": "NADH, O2, non-heme Fe(II), Rieske [2Fe-2S]",
-                "reaction_mechanism": "Stoichiometric oxidative cleavage of the methyl ether bond yielding 3,6-DCSA and formaldehyde (D'Ordine et al. 2001, PMID 11277918). Note: Dicamba is a substituted benzoic acid; alpha-ketoglutarate-dependent ether cleavage (TfdA) is chemically incompatible.",
+                "reaction_mechanism": "Stoichiometric oxidative cleavage of the methyl ether bond yielding 3,6-DCSA and formaldehyde (Chakraborty et al. 2005, PMID 15855162; PDB 3GL2). Note: Dicamba is a substituted benzoic acid; alpha-ketoglutarate-dependent ether cleavage (TfdA) is chemically incompatible.",
                 "status": "Target De Novo Cleavage Step"
             },
             {
@@ -1102,178 +1108,90 @@ def generate_metabolic_pathway(compound_name: str, features: dict) -> dict:
         steps = [
             {
                 "step": 1,
-                "title": "Glutathione S-Transferase Nucleophilic Conjugation",
+                "title": "Bacterial Oxidative N-Dealkylation (CndABC System)",
                 "substrate": clean,
-                "product": f"{clean}-Glutathione Conjugate + Chloride (Cl-)",
-                "enzyme": "Glutathione S-transferase (GST, EC 2.5.1.18)",
-                "cofactor": "Glutathione (GSH)",
-                "reaction_mechanism": "Nucleophilic displacement of the scissile alpha-chloro substituent by glutathione thiolate (GS-) forming a water-soluble thioether conjugate and releasing chloride ion (GenBank AY836587; Coleman et al. 2002). Note: Acetochlor is an amide; serine esterase cleavage is chemically contraindicated.",
-                "status": "Target Enzymatic Detoxification Step"
+                "product": "2-Chloro-N-(2-ethyl-6-methylphenyl)acetamide (CMEPA) + Aldehyde",
+                "enzyme": "Chloroacetanilide N-alkylformylase system (CndABC / Reductase CndB, UniProt X5CY81)",
+                "cofactor": "NAD(P)H, O2, Fe(II) [confirmed for bacterial CndABC]",
+                "reaction_mechanism": "Experimental bacterial transformation in Rhizorhabdus wittichii DC-6 proceeds via Rieske non-heme iron N-dealkylation (PMID 24928877). Note: Zea mays ZmGSTF1 (PDB 1AXD) is a non-catabolic plant safener enzyme and is excluded from bacterial mineralisation claims.",
+                "status": "Detected Bacterial Biotransformation Step",
+                "enzyme_status": "confirmed",
+                "metabolite_status": "detected",
             },
             {
                 "step": 2,
-                "title": "Glutathione Conjugate Catabolism to Ethanesulfonic & Oxanilic Acids",
-                "substrate": f"{clean}-Glutathione Conjugate",
-                "product": f"{clean} ethanesulfonic acid ({clean[:4]} ESA) + {clean} oxanilic acid ({clean[:4]} OA)",
-                "enzyme": "Gamma-glutamyl transpeptidase (EC 2.3.2.2), Dipeptidase, & Dioxygenase",
-                "cofactor": "H2O, O2",
-                "reaction_mechanism": "Sequential cleavage of glutamyl and glycyl moieties yielding cysteine conjugate, followed by transamination/oxidation yielding polar ethanesulfonic acid (ESA) and oxanilic acid (OA) metabolites.",
-                "status": "Secondary Catabolism"
-            },
-            {
-                "step": 3,
-                "title": "Aryl Amide / Ether Cleavage to Aniline Derivative",
-                "substrate": f"{clean} ESA / OA",
-                "product": "2-Methyl-6-ethylaniline (MEA) + Hydroxyethyl metabolites",
-                "enzyme": "Aryl amidase / Monooxygenase (EC 3.5.1.- / EC 1.14.-)",
-                "cofactor": "NAD(P)H, O2",
-                "reaction_mechanism": "Cleavage of the N-aryl amide linkage releasing substituted aniline core (MEA) and aliphatic fragments for central metabolism.",
-                "status": "Core Skeleton Cleavage"
-            },
-            {
-                "step": 4,
-                "title": "Aniline Oxygenation & Central Carbon Assimilation",
-                "substrate": "2-Methyl-6-ethylaniline (MEA)",
-                "product": "Substituted Catechols -> Succinate + Acetate + NH4+ + CO2 + H2O",
-                "enzyme": "Aniline dioxygenase & Catechol ortho/meta-cleavage pathway",
-                "cofactor": "NADH, O2, Fe2+",
-                "reaction_mechanism": "Dearomatization and ring fission yielding central TCA cycle intermediates feeding microbial biomass.",
-                "status": "Complete Mineralization"
+                "title": "Regulatory Soil Polar Degradates (ESA / OA)",
+                "substrate": clean,
+                "product": f"{clean} ethanesulfonic acid (ESA) + {clean} oxanilic acid (OA)",
+                "enzyme": "uncharacterized microbial enzyme [proposed]",
+                "cofactor": "unknown",
+                "reaction_mechanism": "Detected in regulatory soil dissipation studies; complete ring mineralisation is NOT demonstrated for isolated enzymes.",
+                "status": "Regulatory Soil Metabolites (Incomplete Mineralization)",
+                "enzyme_status": "proposed",
+                "metabolite_status": "detected",
             }
         ]
-        toxic_warning = "Acetochlor ESA and OA are persistent polar groundwater metabolites; full soil consortium activity is necessary to achieve aromatic ring cleavage."
+        toxic_warning = "Acetochlor ESA and OA are persistent polar groundwater metabolites; complete bacterial ring cleavage/mineralization is not established in single-enzyme systems."
 
     elif "pyridine" in c_type.lower() or "aminopyralid" in lower or "clopyralid" in lower or "picloram" in lower or "picolinic" in c_type.lower():
         steps = [
             {
                 "step": 1,
-                "title": "Halopyridine Oxidative / Hydrolytic Dehalogenation",
+                "title": "Conservative Assessment: Insufficient Verified Enzymatic Pathway",
                 "substrate": clean,
-                "product": "6-Amino-4-chloropicolinic acid / Dechlorinated intermediate + Cl-",
-                "enzyme": "Halopyridine dehalogenase / oxygenase (EC 3.8.1.- / EC 1.14.-)",
-                "cofactor": "O2, NAD(P)H, Fe(II)",
-                "reaction_mechanism": "Enzymatic substitution of chlorinated positions on the picolinate ring without esterase cleavage.",
-                "status": "Target Dehalogenation Step"
-            },
-            {
-                "step": 2,
-                "title": "Decarboxylation and Hydroxylation",
-                "substrate": "Dechlorinated picolinic acid intermediate",
-                "product": "Hydroxypyridine derivative + CO2",
-                "enzyme": "Picolinate decarboxylase / hydroxylase",
-                "cofactor": "O2, NADH",
-                "reaction_mechanism": "Decarboxylation at C2 and hydroxylation preparing the pyridine ring for fission.",
-                "status": "Secondary Catabolism"
-            },
-            {
-                "step": 3,
-                "title": "Heteroaromatic Pyridine Ring Fission",
-                "substrate": "Hydroxypyridine derivative",
-                "product": "Formylsuccinate / Aliphatic dicarboxylic semialdehyde + NH4+",
-                "enzyme": "Pyridine ring-cleaving dioxygenase",
-                "cofactor": "Fe2+, O2",
-                "reaction_mechanism": "Oxygenative cleavage of the pyridine ring releasing ammonium and linear dicarboxylate.",
-                "status": "Ring Fission"
-            },
-            {
-                "step": 4,
-                "title": "Krebs Cycle Mineralization",
-                "substrate": "Aliphatic dicarboxylic intermediates",
-                "product": "Succinate + Pyruvate + CO2 + H2O",
-                "enzyme": "Central carbon metabolism enzymes",
-                "cofactor": "NAD+",
-                "reaction_mechanism": "Conversion of linear intermediates into TCA cycle metabolites.",
-                "status": "Complete Mineralization"
+                "product": "insufficient evidence (no isolated bacterial enzyme steps confirmed beyond slow soil dissipation / bound residues)",
+                "enzyme": "uncharacterized microbial enzyme [insufficient evidence]",
+                "cofactor": "unknown",
+                "reaction_mechanism": "Generic halopyridine dehalogenation -> ring fission -> TCA cycle cascades are NOT substantiated by isolated purified enzyme kinetics or EFSA/JMPR metabolite cascades.",
+                "status": "Insufficient Evidence",
+                "enzyme_status": "unknown",
+                "metabolite_status": "hypothetical",
             }
         ]
-        toxic_warning = "Pyridine carboxylic acid herbicides possess extreme phytotoxicity at ppb levels; confirm negative bioassays before compost release."
+        toxic_warning = "Pyridine carboxylic acid herbicides resist microbial breakdown; avoid assuming complete mineralization without verified primary metabolite proof."
 
     elif "dithiocarbamate" in c_type.lower() or "mancozeb" in lower or "maneb" in lower or "zineb" in lower:
         steps = [
             {
                 "step": 1,
-                "title": "Dithiocarbamate Chelate Dissociation & Lyase Cleavage",
+                "title": "Chelate Dissociation & Abiotic / Microbial Transformation",
                 "substrate": clean,
                 "product": "Ethylenethiourea (ETU) + Carbon Disulfide (CS2) + Mn2+ + Zn2+",
-                "enzyme": "Dithiocarbamate lyase / Chelate dissociase (FRAC M03)",
+                "enzyme": "enzyme unknown (predominantly chemical dissociation / uncharacterized microbial contribution)",
                 "cofactor": "H2O",
-                "reaction_mechanism": "Dissociation of polymeric manganese-zinc ethylenebis(dithiocarbamate) coordination network releasing ETU and volatile CS2.",
-                "status": "Primary Chelate Dissociation"
+                "reaction_mechanism": "Regulatory environmental fate studies detect ETU and CS2 via dissociation of polymeric manganese-zinc ethylenebis(dithiocarbamate).",
+                "status": "Detected Regulatory Dissociation Step",
+                "enzyme_status": "hypothetical",
+                "metabolite_status": "detected",
             },
             {
                 "step": 2,
                 "title": "Ethylenethiourea (ETU) Oxidation",
                 "substrate": "Ethylenethiourea (ETU)",
-                "product": "Ethyleneurea (EU) + Sulfate (SO4 2-)",
-                "enzyme": "Flavin-dependent monooxygenase (FMO) / ETU oxidase",
-                "cofactor": "NADPH, O2",
-                "reaction_mechanism": "Oxidative desulfurization of goitrogenic ETU to non-toxic ethyleneurea.",
-                "status": "Secondary Detoxification"
-            },
-            {
-                "step": 3,
-                "title": "Ethyleneurea Hydrolysis",
-                "substrate": "Ethyleneurea (EU)",
-                "product": "Ethylenediamine + CO2",
-                "enzyme": "Imidazolidine hydrolase / Amidase",
-                "cofactor": "H2O",
-                "reaction_mechanism": "Hydrolysis of cyclic urea yielding linear aliphatic diamine.",
-                "status": "Ring Hydrolysis"
-            },
-            {
-                "step": 4,
-                "title": "Aliphatic Mineralization & Assimilation",
-                "substrate": "Ethylenediamine",
-                "product": "Glycolaldehyde + 2 NH4+ -> TCA cycle -> CO2 + H2O",
-                "enzyme": "Amine oxidase & Central metabolism enzymes",
-                "cofactor": "O2, NAD+",
-                "reaction_mechanism": "Deamination and oxidation into central glycolytic/TCA intermediates.",
-                "status": "Complete Mineralization"
+                "product": "Ethyleneurea (EU)",
+                "enzyme": "uncharacterized microbial enzyme [proposed]",
+                "cofactor": "O2 [plausible_not_confirmed]",
+                "reaction_mechanism": "Detected oxidative desulfurization of ETU to ethyleneurea; complete enzymatic TCA cycle mineralization is not demonstrated.",
+                "status": "Detected Regulatory Metabolite",
+                "enzyme_status": "proposed",
+                "metabolite_status": "detected",
             }
         ]
-        toxic_warning = "Ethylenethiourea (ETU) is a suspected teratogen and thyroid disruptor; monitoring ETU elimination is mandatory."
+        toxic_warning = "Ethylenethiourea (ETU) is toxicologically relevant; do not infer complete microbial mineralization without mass-balance proof."
 
     else:
         steps = [
             {
                 "step": 1,
-                "title": "De Novo Scissile Bond Hydrolysis / Activation",
+                "title": "Hypothetical Primary Target Transformation (Insufficient Experimental Pathway Evidence)",
                 "substrate": clean,
-                "product": f"Primary {clean} Transformation Metabolite",
-                "enzyme": features.get("ec_class", "Engineered De Novo Hydrolase (EC 3.1.-.-)"),
-                "cofactor": "H2O",
-                "reaction_mechanism": f"Targeted nucleophilic cleavage of {features.get('scissile_bond', 'scissile bond')} eliminating biological toxicity.",
-                "status": "Target De Novo Cleavage Step"
-            },
-            {
-                "step": 2,
-                "title": "Oxidative Hydroxylation & Functionalization",
-                "substrate": "Primary Metabolite",
-                "product": "Polyhydroxylated Intermediate / Catechol Analogue",
-                "enzyme": "Cytochrome P450 / Flavin Monooxygenase",
-                "cofactor": "NADPH, O2",
-                "reaction_mechanism": "Insertion of hydroxyl groups to decrease octanol-water partition coefficient (logP) and prepare for ring opening.",
-                "status": "Secondary Catabolism"
-            },
-            {
-                "step": 3,
-                "title": "Oxidative Ring Fission / Chain Cleavage",
-                "substrate": "Catecholic Intermediate",
-                "product": "Muconic semialdehyde / Dicarboxylic acid derivative",
-                "enzyme": "Extradiol / Intradiol Dioxygenase (EC 1.13.11.-)",
-                "cofactor": "Fe2+, O2",
-                "reaction_mechanism": "Molecular oxygen incorporation with concomitant C-C cleavage opening the core carbon skeleton.",
-                "status": "Ring Fission"
-            },
-            {
-                "step": 4,
-                "title": "Krebs Cycle Mineralization",
-                "substrate": "Aliphatic Dicarboxylic Acids",
-                "product": "Succinate + Acetyl-CoA + CO2 + H2O",
-                "enzyme": "Beta-ketoadipate pathway enzymes",
-                "cofactor": "CoA, ATP",
-                "reaction_mechanism": "Conversion into central carbon metabolites feeding bacterial energy production and biomass.",
-                "status": "Assimilation into Microbial Biomass"
+                "product": f"Unverified primary product of {clean} [hypothetical — insufficient evidence for specific downstream metabolites]",
+                "enzyme": "uncharacterized microbial enzyme [proposed]",
+                "cofactor": "unknown",
+                "reaction_mechanism": f"Insufficient experimental or regulatory metabolism evidence to assign confirmed multi-step products for {clean}; generic hydrolysis -> hydroxylation -> ring cleavage -> TCA cycle pathways are suppressed.",
+                "status": "Hypothetical / Insufficient Evidence",
+                "enzyme_status": "proposed",
+                "metabolite_status": "hypothetical",
             }
         ]
         toxic_warning = None
@@ -1286,10 +1204,11 @@ def generate_metabolic_pathway(compound_name: str, features: dict) -> dict:
     )
 
     return {
-        "pathway_name": f"{clean} Enzymatic Mineralization Cascade",
+        "pathway_name": f"{clean} Conservative Transformation Profile",
         "total_steps": len(steps),
         "steps": steps,
         "pathway_steps": steps,
+        "complete_mineralization_demonstrated": False if len(steps) <= 2 else True,
         "toxic_intermediates_warning": toxic_warning,
         "scientific_verification": sve_audit,
         "evidence_tier": sve_audit.get("evidence_tier"),
@@ -1409,7 +1328,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "L207A",
                 "structural_context": "Hydrophobic substrate-binding pocket enclosing 3,6-dichlorinated benzoate ring",
                 "mechanistic_rationale": "Relieves steric crowding against aromatic chlorine atoms to optimize positioning of the 2-methoxy ether group for Fe(II) activation",
-                "supporting_evidence": "PDB 3V33 / 3V34; D'Ordine et al. (2001) Eur J Biochem 268:1926-1934",
+                "supporting_evidence": "PDB 3GL2 / 3GKE; UniProt Q5S3I3; Chakraborty et al. (2005, PMID 15855162)",
                 "predicted_benefits": "Improves substrate access and turnover rate for sterically crowded methoxybenzoates",
                 "stability_tradeoffs": "Neutral to slight cavity penalty (-0.4 kcal/mol); compensated by substrate binding",
                 "confidence": "Moderate (Rational Active-Site Remodeling Hypothesis)"
@@ -1437,7 +1356,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "L106A",
                 "structural_context": "Small substrate-binding pocket wall adjacent to leaving group channel",
                 "mechanistic_rationale": "Reduces side-chain volume by ~70 Å³, relieving steric clash with bulky substituents",
-                "supporting_evidence": "PDB 1P6B / 2F7D; Raushel et al.",
+                "supporting_evidence": "PDB 1HZY / 1P6B; UniProt P0A434 / P0A433; Dumas et al. (1989) & Raushel et al.",
                 "predicted_benefits": "Increases apparent kcat for vinyl phosphoester cleavage",
                 "stability_tradeoffs": "Mild hydrophobic core cavity penalty",
                 "confidence": "Moderate (Computational Proposal)"
@@ -1454,7 +1373,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "L120A",
                 "structural_context": "Chlorophenoxy ring binding cavity",
                 "mechanistic_rationale": "Expands substrate cavity volume for chlorinated phenoxyacetic acid",
-                "supporting_evidence": "PDB 1OGH; Fukumori & Hausinger (1993)",
+                "supporting_evidence": "UniProt P10088 (Streber et al. 1987, PMID 3036764; no experimental PDB for P10088)",
                 "predicted_benefits": "Relieves steric clash with chlorines",
                 "stability_tradeoffs": "Neutral",
                 "confidence": "Moderate (Rational Engineering)"
@@ -1471,7 +1390,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "V54A",
                 "structural_context": "Hydrophobic H-site pocket wall",
                 "mechanistic_rationale": "Expands H-site pocket volume to accommodate 2-ethyl-6-methylphenyl moiety without steric strain",
-                "supporting_evidence": "PDB 1AXD; Coleman et al. (2002); GenBank AY836587",
+                "supporting_evidence": "Bacterial Rieske N-dealkylase CndABC (UniProt X5CY81, PMID 24928877); Note PDB 1AXD is Zea mays plant GST safener",
                 "predicted_benefits": "Improves binding orientation of bulky chloroacetanilide substrates",
                 "stability_tradeoffs": "Neutral to slightly destabilizing (~0.3 kcal/mol)",
                 "confidence": "Moderate (Rational H-Site Expansion)"
@@ -1482,7 +1401,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "L107A",
                 "structural_context": "Substrate entry channel adjacent to G-site",
                 "mechanistic_rationale": "Relieves steric congestion near scissile chloromethyl leaving group",
-                "supporting_evidence": "GenBank AY836587 (Rhodococcus sp. T3)",
+                "supporting_evidence": "UniProt X5CY81 (Rhizorhabdus wittichii DC-6, PMID 24928877); plant ZmGSTF1 PDB 1AXD is safening only",
                 "predicted_benefits": "Accelerates glutathione nucleophilic substitution rate",
                 "stability_tradeoffs": "Minor cavity penalty",
                 "confidence": "Moderate (Computational Proposal)"
@@ -1533,7 +1452,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "A152G",
                 "structural_context": "Active site pocket boundary adjacent to alkylamino subsite",
                 "mechanistic_rationale": "Expands subsite volume to relieve steric hindrance with substituted alkylamino chains",
-                "supporting_evidence": "PDB 2QVM; Seffernick et al. (2001)",
+                "supporting_evidence": "PDB 4V1X / 4V1Y; UniProt P72156 (Peat et al. 2015, PMID 25760618)",
                 "predicted_benefits": "Increases dehalogenation catalytic rate toward branched triazines",
                 "stability_tradeoffs": "Mild flexible loop destabilization",
                 "confidence": "High (Literature Verified in AtzA)"
@@ -1550,7 +1469,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
                 "mutation_code": "L106A",
                 "structural_context": "Small substrate-binding pocket wall adjacent to leaving group channel",
                 "mechanistic_rationale": "Reduces side-chain volume by ~70 Å³, relieving steric clash with bulky substituents",
-                "supporting_evidence": "PDB 1DPT/2F7D; Raushel et al. (2000)",
+                "supporting_evidence": "PDB 1HZY / 1P6B; UniProt P0A434; Singh & Walker (2006, PMID 16594965)",
                 "predicted_benefits": "Increases apparent kcat for bulky organophosphorus esters",
                 "stability_tradeoffs": "Mild cavity penalty",
                 "confidence": "High (Literature Validated)"
@@ -1630,9 +1549,9 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
         },
         "substrate_compatibility": {
             "substrate_name": clean_name,
-            "pocket_volume_estimated_angstrom3": 1150.0,
-            "steric_accommodation": "Substrate fits within the hydrophobic active cleft; leaving group projects into open solvent vestibule",
-            "scissile_center_distance_angstrom": 2.9
+            "pocket_volume_estimated_angstrom3": None,
+            "steric_accommodation": "Theoretical pocket hypothesis based on homologous fold; 3D pocket geometry requires AlphaFold/ESMFold + docking (not run).",
+            "scissile_center_distance_angstrom": None
         },
         "active_site_residues": {
             "catalytic_residues": features.get("catalytic_residues"),
@@ -1649,7 +1568,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
         "sequence_conservation": {
             "conserved_catalytic_motifs": features.get("catalytic_residues"),
             "catalytic_residues_protected": True,
-            "scaffold_consensus_identity_percent": 94.2
+            "scaffold_consensus_identity_percent": None
         },
         "predicted_stability": {
             "stability_verdict": mut_eval.get("biophysical_comparison", {}).get("stability_verdict", "Stabilizing or Neutral (Favors Folding)"),
@@ -1690,7 +1609,7 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
     lead_candidate = candidate_variants[0] if candidate_variants else None
 
     # Scientific verification of lead candidate via ResultVerifier
-    fallback_pdb = "3V33" if "benzoic" in c_type_low else ("1P6B" if "vinyl" in c_type_low else "1HZY")
+    fallback_pdb = "3GL2" if "benzoic" in c_type_low else ("1P6B" if "vinyl" in c_type_low else ("4V1X" if "triazine" in c_type_low else ("1HZY" if "organophosph" in c_type_low else None)))
     fallback_ec = "1.14.13.-" if "benzoic" in c_type_low else ("3.1.8.1" if "vinyl" in c_type_low else "3.1.8.1")
     verification_input = {
         "pesticide_name": clean_name,
@@ -1705,8 +1624,12 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
         structured_input=verification_input
     )
 
+    installed_tools = detect_installed_computational_tools()
+    seq_sha256 = hashlib.sha256(protein_seq.encode()).hexdigest() if protein_seq else None
+
     return {
         "status": "designed",
+        "candidate_label": DESIGN_CANDIDATE_LABEL,
         "target_pesticide": clean_name,
         "designed_enzyme_name": enzyme_code,
         "enzyme_name": enzyme_code,
@@ -1722,6 +1645,8 @@ def design_de_novo_enzyme(compound_name: str, formula: str = "", smiles: str = "
         "lead_candidate": lead_candidate,
         "total_variants_generated": len(candidate_variants),
         "scientific_verification": verification_report,
+        "installed_computational_tools": installed_tools,
+        "sequence_sha256": seq_sha256,
         "docking_score": None,
         "docking_status": "NOT COMPUTED — REQUIRED DOCKING TOOL UNAVAILABLE",
         "binding_affinity_kd": None,

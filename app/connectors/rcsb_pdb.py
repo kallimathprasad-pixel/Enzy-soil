@@ -19,53 +19,53 @@ RCSB_FILES_URL = "https://files.rcsb.org/download"
 
 # Offline benchmark structural entries
 PDB_OFFLINE_BENCHMARKS = {
-    "1dpt": {
-        "pdb_id": "1DPT",
-        "title": "Crystal structure of phosphotriesterase from Pseudomonas diminuta with bound substrate analogue",
+    "1hzy": {
+        "pdb_id": "1HZY",
+        "title": "HIGH RESOLUTION STRUCTURE OF THE ZINC-CONTAINING PHOSPHOTRIESTERASE FROM PSEUDOMONAS DIMINUTA",
         "experimental_method": "X-RAY DIFFRACTION",
-        "resolution_angstrom": 1.70,
-        "organism": "Pseudomonas diminuta",
-        "primary_citation": "Benning et al., Biochemistry (2000)",
+        "resolution_angstrom": 1.30,
+        "organism": "Brevundimonas diminuta",
+        "primary_citation": "Benning et al., Biochemistry (2001)",
         "catalytic_residues": "His55, His57, Lys169 (carbamylated), His201, His230, Asp301",
-        "bound_ligands": ["ZN (Zinc Ion)", "SO4", "DIF (Diisopropyl fluorophosphate analogue)"],
-        "enzyme_name": "Phosphotriesterase (PTE / OpdA homolog)",
+        "bound_ligands": ["ZN (Binuclear Zinc Center)"],
+        "enzyme_name": "Phosphotriesterase (PTE / Opd)",
         "ec_number": "3.1.8.1",
         "chains": ["A", "B"]
     },
-    "2f7d": {
-        "pdb_id": "2F7D",
-        "title": "Crystal structure of Atrazine chlorohydrolase (AtzA) from Pseudomonas sp. strain ADP",
+    "4v1x": {
+        "pdb_id": "4V1X",
+        "title": "The structure of the hexameric atrazine chlorohydrolase, AtzA",
         "experimental_method": "X-RAY DIFFRACTION",
-        "resolution_angstrom": 2.10,
-        "organism": "Pseudomonas sp. ADP",
-        "primary_citation": "de Souza et al., Applied and Environmental Microbiology (2006)",
-        "catalytic_residues": "His66, His68, Glu169, His243, Asp309",
-        "bound_ligands": ["FE (Iron(II) catalytic center)", "GOL (Glycerol)"],
+        "resolution_angstrom": 2.20,
+        "organism": "Pseudomonas sp. strain ADP",
+        "primary_citation": "Peat et al., Appl Environ Microbiol (2015, PMID 25760618)",
+        "catalytic_residues": "His66, His68, His276, Asp327 (mononuclear Fe(II)); Phe84, Asn328, Ser331",
+        "bound_ligands": ["FE (Iron(II) catalytic center)"],
         "enzyme_name": "Atrazine chlorohydrolase (AtzA)",
         "ec_number": "3.8.1.8",
-        "chains": ["A", "B", "C", "D"]
+        "chains": ["A", "B", "C", "D", "E", "F"]
     },
-    "1p42": {
-        "pdb_id": "1P42",
-        "title": "Structure of methyl parathion hydrolase from Pseudomonas sp. WBC-3",
+    "3gl2": {
+        "pdb_id": "3GL2",
+        "title": "Crystal structure of dicamba monooxygenase bound to dicamba",
         "experimental_method": "X-RAY DIFFRACTION",
-        "resolution_angstrom": 1.85,
-        "organism": "Pseudomonas sp. WBC-3",
-        "primary_citation": "Dong et al., Journal of Molecular Biology (2005)",
-        "catalytic_residues": "His147, His149, Asp255, His234, His302",
-        "bound_ligands": ["ZN (Binuclear zinc center)"],
-        "enzyme_name": "Methyl parathion hydrolase (MPH)",
-        "ec_number": "3.1.8.1",
-        "chains": ["A"]
+        "resolution_angstrom": 1.75,
+        "organism": "Stenotrophomonas maltophilia DI-6",
+        "primary_citation": "D'Ordine et al. / Dumitru et al. (2009)",
+        "catalytic_residues": "His159, His164, Asp293 (mononuclear Fe(II)); Cys48, His50, Cys67, His70 ([2Fe-2S])",
+        "bound_ligands": ["FE", "FES", "Dicamba"],
+        "enzyme_name": "Dicamba O-demethylase oxygenase (DdmC)",
+        "ec_number": "1.14.15.-",
+        "chains": ["A", "B", "C"]
     },
-    "1gy9": {
-        "pdb_id": "1GY9",
-        "title": "Haloalkane dehalogenase LinB from Sphingobium japonicum UT26",
+    "1cv2": {
+        "pdb_id": "1CV2",
+        "title": "Hydrolytic haloalkane dehalogenase linb from sphingomonas paucimobilis UT26 AT 1.6 A resolution",
         "experimental_method": "X-RAY DIFFRACTION",
-        "resolution_angstrom": 1.58,
-        "organism": "Sphingobium japonicum",
-        "primary_citation": "Marek et al., Biochemistry (2002)",
-        "catalytic_residues": "Asp108 (nucleophile), Glu132, His272 (catalytic triad)",
+        "resolution_angstrom": 1.60,
+        "organism": "Sphingobium indicum UT26",
+        "primary_citation": "Marek et al. (2000), PDB 1CV2",
+        "catalytic_residues": "Asp108 (nucleophile), Glu132, His272 (catalytic triad); Asn38, Trp109",
         "bound_ligands": ["CL (Chloride)", "CA (Calcium)"],
         "enzyme_name": "Haloalkane dehalogenase LinB",
         "ec_number": "3.8.1.5",

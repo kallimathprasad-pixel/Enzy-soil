@@ -2,5 +2,16 @@
 __pycache__/
 .pytest_cache/
 .env
+.env.*
+!.env.example
+.DS_Store
 data/
+*.db
+*.db-wal
+*.db-shm
+*.gguf
+*.onnx
+*.pt
+*.bin
+*.zip
 *.py[cod]

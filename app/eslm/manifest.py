@@ -21,11 +21,12 @@ class ModelVariantSpec(BaseModel):
     weights_filename: Optional[str] = None
     expected_size_gb: float
     recommended_min_ram_gb: float
-    target_hardware: str = "Apple Silicon M3 (Unified Memory Metal)"
-    supports_metal_acceleration: bool = True
+    target_hardware: str = "DISABLED ON LOCAL HARDWARE (Cloud Inference Required)"
+    supports_metal_acceleration: bool = False
     enzysoil_adapter_version: str = "enzysoil-chem-v1"
     description: str
     zero_fabrication_policy: bool = True
+    local_execution_blocked: bool = True
     attribution_notes: str
 
 SUPPORTED_VARIANTS: Dict[str, ModelVariantSpec] = {
@@ -42,8 +43,8 @@ SUPPORTED_VARIANTS: Dict[str, ModelVariantSpec] = {
         weights_filename="eslm-1.5b-q4_k_m.gguf",
         expected_size_gb=1.08,
         recommended_min_ram_gb=2.0,
-        target_hardware="Apple Silicon M3 (Metal 3)",
-        supports_metal_acceleration=True,
+        target_hardware="DISABLED (Remote Cloud LLM Required)",
+        supports_metal_acceleration=False,
         enzysoil_adapter_version="enzysoil-biocatalysis-lora-v1",
         description="Fast local biochemical reasoning engine with native Apple Metal acceleration, optimized for real-time tool calling and low-latency interaction.",
         zero_fabrication_policy=True,
@@ -66,8 +67,8 @@ SUPPORTED_VARIANTS: Dict[str, ModelVariantSpec] = {
         weights_filename="eslm-3b-q4_k_m.gguf",
         expected_size_gb=1.98,
         recommended_min_ram_gb=3.5,
-        target_hardware="Apple Silicon M3 (Metal 3)",
-        supports_metal_acceleration=True,
+        target_hardware="DISABLED (Remote Cloud LLM Required)",
+        supports_metal_acceleration=False,
         enzysoil_adapter_version="enzysoil-biocatalysis-lora-v1",
         description="Deep biological synthesis and multi-step pathway reasoning engine with native Apple Metal acceleration.",
         zero_fabrication_policy=True,
@@ -103,13 +104,13 @@ SUPPORTED_VARIANTS: Dict[str, ModelVariantSpec] = {
 }
 
 class ESLMManifest(BaseModel):
-    model_name: str = "EnzySoil Language Model (ESLM)"
-    system_version: str = "1.0.0-metal"
-    default_variant: str = "eslm-1.5b"
+    model_name: str = "EnzySoil Language Model (ESLM — Local Runtime Disabled)"
+    system_version: str = "cloud-only-v1"
+    default_variant: str = "disabled"
     supported_variants: Dict[str, ModelVariantSpec] = SUPPORTED_VARIANTS
-    policy: str = "Zero Fabrication & Mandatory ES-SVE Gate Verification"
-    hardware_ceiling: str = "8.0 GB Unified Memory (Max Safe Model Allocation: 3.8 GB)"
-    offline_privacy_guarantee: str = "100% On-Device Local Inference — No External LLM APIs"
+    policy: str = "Cloud-First Only — Local Metal/GGUF/Fallback Inference Disabled"
+    hardware_ceiling: str = "N/A (Remote Cloud Infrastructure)"
+    offline_privacy_guarantee: str = "Local Inference Disabled — Remote Cloud APIs Required"
 
 def get_model_manifest() -> ESLMManifest:
     """Returns the platform-wide ESLM manifest."""

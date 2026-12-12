@@ -142,7 +142,7 @@ tool_registry.register(ToolDefinition(
     parameters_schema={
         "type": "object",
         "properties": {
-            "pdb_id": {"type": "string", "description": "4-character PDB code (e.g., '1HZY', '6S8T', '1OGH')"}
+            "pdb_id": {"type": "string", "description": "4-character PDB code (e.g., '3GL2', '4V1X', '1HZY')"}
         },
         "required": ["pdb_id"]
     },
@@ -261,7 +261,7 @@ tool_registry.register(ToolDefinition(
     parameters_schema={
         "type": "object",
         "properties": {
-            "uniprot_id": {"type": "string", "description": "UniProt accession ID (e.g., 'P0A434', 'Q9EV50')"}
+            "uniprot_id": {"type": "string", "description": "UniProt accession ID (e.g., 'P0A434', 'P72156', 'Q5S3I3')"}
         },
         "required": ["uniprot_id"]
     },

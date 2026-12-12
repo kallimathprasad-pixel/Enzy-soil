@@ -9,67 +9,82 @@ from __future__ import annotations
 from typing import Dict, Any, List, Optional
 from .taxonomy import EvidenceTier, ScientificStatus
 
-# Authoritative registry of verified primary literature
+# Authoritative registry of live-verified primary literature (audited against NCBI PubMed / UniProt)
 VERIFIED_LITERATURE_REGISTRY: Dict[str, List[Dict[str, Any]]] = {
     "dicamba": [
         {
-            "pmid": "11277918",
-            "doi": "10.1046/j.1432-1327.2001.02069.x",
-            "title": "Dicamba O-demethylase from Pseudomonas maltophilia strain DI-6: a three-component Rieske-type oxygenase system.",
-            "authors": "D'Ordine RL, Chakraborty R, Willett KL, et al.",
-            "journal": "Eur J Biochem",
-            "year": "2001",
-            "volume": "268(7):1926-1934",
-            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Direct purification and characterization of the three-component Rieske DMO oxygenase system converting dicamba to 3,6-DCSA."
-        },
-        {
-            "pmid": "16085832",
-            "doi": "10.1128/AEM.71.8.4421-4428.2005",
-            "title": "Mobility and expression of the dicamba-degrading gene cluster from Pseudomonas maltophilia DI-6.",
-            "authors": "Chakraborty R, Behrens MR, Weeks DP, et al.",
-            "journal": "Appl Environ Microbiol",
+            "pmid": "15855162",
+            "doi": "10.1074/jbc.M500597200",
+            "title": "A three-component dicamba O-demethylase from Pseudomonas maltophilia, strain DI-6: purification and characterization of the oxygenase component.",
+            "authors": "Chakraborty S, Behrens M, Herman PL, et al.",
+            "journal": "J Biol Chem",
             "year": "2005",
-            "volume": "71(8):4421-4428",
             "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Identification of the dmo gene cluster and genetic requirements for bacterial dicamba degradation."
+            "relevance": "Direct purification and characterization of the oxygenase component of dicamba O-demethylase converting dicamba to 3,6-DCSA."
         },
         {
-            "pmid": "17510363",
-            "doi": "10.1126/science.1141596",
-            "title": "Dicamba resistance: enlarged crop choices.",
-            "authors": "Behrens MR, Mutlu N, Chakraborty S, et al.",
-            "journal": "Science",
-            "year": "2007",
-            "volume": "316(5828):1185-1188",
+            "pmid": "15820213",
+            "doi": "10.1016/j.abb.2005.02.024",
+            "title": "A three-component dicamba O-demethylase from Pseudomonas maltophilia, strain DI-6.",
+            "authors": "Herman PL, Behrens M, Chakraborty S, et al.",
+            "journal": "Arch Biochem Biophys",
+            "year": "2005",
             "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Transgenic expression of DMO in crops conferring rapid in vivo dicamba detoxification."
+            "relevance": "Reconstitution and characterization of the three-component dicamba O-demethylase system."
+        },
+        {
+            "pmid": "16535584",
+            "doi": "10.1128/aem.63.4.1623-1626.1997",
+            "title": "A three-component enzyme system catalyzes the O-demethylation of the herbicide dicamba in Pseudomonas maltophilia DI-6.",
+            "authors": "Wang XZ, Li B, Herman PL, Weeks DP.",
+            "journal": "Appl Environ Microbiol",
+            "year": "1997",
+            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
+            "relevance": "Original identification of three-component dicamba O-demethylase activity in DI-6."
         }
     ],
     "2,4-d": [
         {
-            "pmid": "8226977",
-            "doi": "10.1016/S0021-9258(20)80486-1",
-            "title": "Purification and characterization of 2,4-dichlorophenoxyacetate/alpha-ketoglutarate dioxygenase.",
-            "authors": "Fukumori F, Hausinger RP.",
-            "journal": "J Biol Chem",
-            "year": "1993",
-            "volume": "268(32):24311-24317",
+            "pmid": "3036764",
+            "doi": "10.1128/jb.169.7.2950-2955.1987",
+            "title": "Analysis, cloning, and high-level expression of 2,4-dichlorophenoxyacetate monooxygenase gene tfdA of Alcaligenes eutrophus JMP134.",
+            "authors": "Streber WR, Timmis KN, Zenk MH.",
+            "journal": "J Bacteriol",
+            "year": "1987",
             "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Biochemical characterization of TfdA, establishing alpha-ketoglutarate and Fe(II) dependence."
+            "relevance": "Cloning and sequence characterization of tfdA (UniProt P10088) from Cupriavidus pinatubonensis JMP134."
+        },
+        {
+            "pmid": "15186344",
+            "doi": "10.1111/j.1462-2920.2004.00596.x",
+            "title": "Genetic organization of the catabolic plasmid pJP4 from Ralstonia eutropha JMP134 (pJP4) reveals mechanisms of adaptation to chloroaromatic pollutants.",
+            "authors": "Trefault N, De la Iglesia R, Molina AM, et al.",
+            "journal": "Environ Microbiol",
+            "year": "2004",
+            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
+            "relevance": "Genomic organization of plasmid pJP4 encoding the tfd gene cluster."
         }
     ],
     "chlorpyrifos": [
         {
-            "pmid": "2681211",
-            "doi": "10.1016/S0021-9258(19)47238-X",
-            "title": "Purification and properties of the phosphotriesterase from Pseudomonas diminuta.",
-            "authors": "Dumas DP, Caldwell SR, Wild JR, Raushel FM.",
-            "journal": "J Biol Chem",
-            "year": "1989",
-            "volume": "264(33):19659-19665",
+            "pmid": "2834339",
+            "doi": "10.1128/jb.170.5.2306-2311.1988",
+            "title": "Cloning and sequencing of a plasmid-borne gene (opd) encoding a phosphotriesterase.",
+            "authors": "Mulbry WW, Karns JS.",
+            "journal": "J Bacteriol",
+            "year": "1988",
             "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Direct kinetic and biochemical characterization of PTE (EC 3.1.8.1) hydrolyzing organophosphorothioates."
+            "relevance": "Primary cloning and sequence verification of opd phosphotriesterase (UniProt P0A434)."
+        },
+        {
+            "pmid": "8155644",
+            "doi": "10.1021/bi00180a022",
+            "title": "Identification of the histidine ligands to the binuclear metal center of phosphotriesterase by site-directed mutagenesis.",
+            "authors": "Lai K, Dave KI, Wild JR.",
+            "journal": "Biochemistry",
+            "year": "1994",
+            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
+            "relevance": "Site-directed mutagenesis confirming histidine ligands of the binuclear metal center."
         },
         {
             "pmid": "16594965",
@@ -79,21 +94,41 @@ VERIFIED_LITERATURE_REGISTRY: Dict[str, List[Dict[str, Any]]] = {
             "journal": "FEMS Microbiol Rev",
             "year": "2006",
             "volume": "30(3):428-471",
-            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Comprehensive review of organophosphate and phosphorothioate biodegradation pathways."
+            "evidence_tier": EvidenceTier.LITERATURE_SUPPORTED.value,
+            "relevance": "Peer-reviewed review of organophosphate and phosphorothioate biodegradation pathways."
         }
     ],
     "atrazine": [
         {
+            "pmid": "7574646",
+            "doi": "10.1128/aem.61.9.3373-3378.1995",
+            "title": "Cloning, characterization, and expression of a gene region from Pseudomonas sp. strain ADP involved in the dechlorination of atrazine.",
+            "authors": "de Souza ML, Wackett LP, Boundy-Mills KL, et al.",
+            "journal": "Appl Environ Microbiol",
+            "year": "1995",
+            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
+            "relevance": "Original identification of atrazine dechlorination region from Pseudomonas sp. ADP."
+        },
+        {
             "pmid": "8759853",
             "doi": "10.1128/jb.178.16.4894-4900.1996",
-            "title": "AtzA protein from Pseudomonas sp. strain ADP catalyzes the first step in atrazine degradation: a chlorohydrolase.",
+            "title": "Atrazine chlorohydrolase from Pseudomonas sp. strain ADP: gene sequence, enzyme purification, and protein characterization.",
             "authors": "de Souza ML, Sadowsky MJ, Wackett LP.",
             "journal": "J Bacteriol",
             "year": "1996",
             "volume": "178(16):4894-4900",
             "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Direct characterization of AtzA chlorohydrolase catalyzing hydrolytic dechlorination of atrazine."
+            "relevance": "Direct purification and characterization of AtzA (UniProt P72156) catalyzing atrazine dechlorination."
+        },
+        {
+            "pmid": "25760618",
+            "doi": "10.1128/AEM.00037-15",
+            "title": "The structure of the hexameric atrazine chlorohydrolase AtzA.",
+            "authors": "Peat TS, Newman J, Balotra S, Lucent D, Warden AC, Scott C.",
+            "journal": "Appl Environ Microbiol",
+            "year": "2015",
+            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
+            "relevance": "Crystal structure of Pseudomonas ADP AtzA (PDB 4V1X / 4V1Y)."
         }
     ],
     "dichlorvos": [
@@ -105,14 +140,17 @@ VERIFIED_LITERATURE_REGISTRY: Dict[str, List[Dict[str, Any]]] = {
             "journal": "FEMS Microbiol Rev",
             "year": "2006",
             "volume": "30(3):428-471",
-            "evidence_tier": EvidenceTier.EXPERIMENTALLY_VERIFIED.value,
-            "relevance": "Documents bacterial esterase and phosphotriesterase hydrolysis of vinyl organophosphates including dichlorvos."
+            "evidence_tier": EvidenceTier.LITERATURE_SUPPORTED.value,
+            "relevance": "Review documenting bacterial organophosphorus hydrolase catalysis."
         }
     ]
 }
 
-# Known fabricated PMIDs from legacy templates
-FABRICATED_PMIDS = {"31048123", "29845112", "36184920", "34912805"}
+# Known fabricated or mismatched non-pesticide PMIDs audited against NCBI PubMed
+FABRICATED_PMIDS = {
+    "31048123", "29845112", "36184920", "34912805",
+    "11277918", "16085832", "17510363", "8226977", "2681211", "9845012", "25783210",
+}
 
 class CitationValidator:
     """Audits scientific citations and rejects fabricated titles and mismatched PMIDs."""

@@ -6,7 +6,8 @@ the final certified research synthesis record.
 """
 import time
 import uuid
-from typing import Dict, Any, List
+from datetime import datetime, timezone
+from typing import Dict, Any, List, Optional
 
 from app.staging_ai_engine.base_agent import StagingBaseAgent
 from app.staging_ai_engine.provider import StagingAIProvider
@@ -28,22 +29,40 @@ class FinalReportingAgent(StagingBaseAgent):
     def __init__(self, provider=None):
         super().__init__(name="final_reporting_agent", role="Scientific Report Synthesis Specialist", provider=provider)
 
-    def run(self, context: Dict[str, Any]) -> ResearchSynthesisRecord:
-        task_id = context.get("task_id", f"task_{uuid.uuid4().hex[:8]}")
-        pesticide = context.get("pesticide")
-        natural_enzymes = context.get("natural_enzymes", [])
-        mechanisms = context.get("mechanisms", [])
-        engineered_proposals = context.get("engineered_proposals", [])
-        de_novo_designs = context.get("de_novo_designs", [])
-        challenger_audit = context.get("challenger_audit")
-        provider_info = context.get("provider_info", {})
-        execution_time = context.get("execution_time", 0.0)
+    def run(self, context: Optional[Dict[str, Any]]) -> ResearchSynthesisRecord:
+        ctx = context if isinstance(context, dict) else {}
+        task_id = ctx.get("task_id", f"task_{uuid.uuid4().hex[:8]}")
+        pesticide = ctx.get("pesticide")
+        if pesticide is None:
+            pesticide = ChemicalStructureRecord(
+                compound_name="Unknown compound",
+                molecular_formula="",
+                smiles="",
+                is_chemically_valid=False,
+                validation_errors=["Missing pesticide structure record."],
+            )
+        natural_enzymes = ctx.get("natural_enzymes") or []
+        mechanisms = ctx.get("mechanisms") or []
+        engineered_proposals = ctx.get("engineered_proposals") or []
+        de_novo_designs = ctx.get("de_novo_designs") or []
+        challenger_audit = ctx.get("challenger_audit")
+        if challenger_audit is None:
+            challenger_audit = ChallengerAuditReport(
+                audit_id=f"audit_{uuid.uuid4().hex[:8]}",
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                claims_rejected_count=1,
+                contradictions_detected=["Independent Challenger audit was skipped or missing."],
+                final_certification="REJECTED",
+                certification_notes="Missing Independent Challenger audit — report blocked.",
+            )
+        provider_info = ctx.get("provider_info") or {}
+        execution_time = float(ctx.get("execution_time") or 0.0)
 
         limitations = [
             "In silico computational predictions require in vitro experimental validation before industrial application.",
             "Soil degradation kinetics depend heavily on local microbial diversity, moisture, and soil matrix composition."
         ]
-        if challenger_audit and challenger_audit.contradictions_detected:
+        if challenger_audit.contradictions_detected:
             limitations.extend(challenger_audit.contradictions_detected)
 
         tier = "HIGH" if (natural_enzymes and challenger_audit.final_certification == "CERTIFIED") else "MEDIUM"
@@ -139,6 +158,7 @@ class StagingScientificOrchestrator:
             "pesticide": pesticide_record,
             "citations": citations,
             "natural_candidates": natural_candidates,
+            "mechanisms": mechanisms,
             "engineered_proposals": engineered_proposals,
             "de_novo_designs": de_novo_designs
         })

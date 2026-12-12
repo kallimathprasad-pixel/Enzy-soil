@@ -349,6 +349,69 @@ def init_db():
     except Exception as e:
         logger.warning(f"Could not auto-seed submitted pesticides: {e}")
 
+def _init_discovery_and_denovo_tables(conn: sqlite3.Connection) -> None:
+    """Create Part 7 provenance tables cleanly without modifying existing tables or historical runs."""
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_sessions (
+        session_id TEXT PRIMARY KEY,
+        run_id INTEGER,
+        compound_query TEXT NOT NULL,
+        resolved_name TEXT,
+        chemical_verification_json TEXT NOT NULL,
+        search_audit_json TEXT NOT NULL,
+        decision_case TEXT NOT NULL,
+        decision_banner TEXT,
+        auto_open_denovo INTEGER DEFAULT 0,
+        natural_enzyme_available INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS discovery_candidates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        candidate_id TEXT NOT NULL,
+        enzyme_name TEXT NOT NULL,
+        ec_number TEXT,
+        uniprot_accession TEXT,
+        classification_6 TEXT NOT NULL,
+        evidence_tier_7 TEXT NOT NULL,
+        provenance_label TEXT NOT NULL,
+        is_rejected INTEGER DEFAULT 0,
+        card_json TEXT NOT NULL,
+        kinetics_json TEXT,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS rate_improvement_analyses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        enzyme_name TEXT,
+        target_compound TEXT NOT NULL,
+        analysis_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS denovo_workflow_sessions (
+        design_run_id TEXT PRIMARY KEY,
+        session_id TEXT,
+        compound_name TEXT NOT NULL,
+        trigger_case TEXT,
+        candidate_label TEXT NOT NULL,
+        provenance_label TEXT NOT NULL,
+        lead_sequence_sha256 TEXT,
+        installed_tools_json TEXT NOT NULL,
+        stages_json TEXT NOT NULL,
+        candidates_json TEXT NOT NULL,
+        validation_status TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.commit()
+
+
 # --- Existing Research Runs Methods (100% Preserved) ---
 def save_run(request_data: dict, result_data: dict) -> int:
     with connect() as conn:
@@ -1033,6 +1096,162 @@ def list_sve_audit_records(
         return results
 
 
+# --- Part 7: Evidence-Driven Natural Enzyme Discovery, Rate Improvement & 9-Stage De Novo Provenance ---
+
+def ensure_discovery_denovo_schema() -> None:
+    with connect() as conn:
+        _init_discovery_and_denovo_tables(conn)
 
 
+def save_discovery_session(
+    session_id: str,
+    compound_query: str,
+    chemical_verification: Dict[str, Any],
+    search_audit: Dict[str, Any],
+    decision: Dict[str, Any],
+    candidates: List[Dict[str, Any]],
+    rejected_candidates: Optional[List[Dict[str, Any]]] = None,
+    rate_improvement: Optional[Dict[str, Any]] = None,
+    run_id: Optional[int] = None,
+) -> str:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    resolved_name = chemical_verification.get("resolved_name", compound_query)
+    with connect() as conn:
+        _init_discovery_and_denovo_tables(conn)
+        conn.execute(
+            """INSERT OR REPLACE INTO discovery_sessions (
+                session_id, run_id, compound_query, resolved_name,
+                chemical_verification_json, search_audit_json,
+                decision_case, decision_banner, auto_open_denovo,
+                natural_enzyme_available, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session_id,
+                run_id,
+                compound_query,
+                resolved_name,
+                json.dumps(chemical_verification),
+                json.dumps(search_audit),
+                decision.get("decision_case", "UNKNOWN"),
+                decision.get("banner_message", ""),
+                1 if decision.get("auto_open_denovo") else 0,
+                1 if decision.get("natural_enzyme_available") else 0,
+                now_iso,
+            ),
+        )
+        conn.execute("DELETE FROM discovery_candidates WHERE session_id = ?", (session_id,))
+        for cand, is_rej in [(c, 0) for c in candidates] + [(c, 1) for c in (rejected_candidates or [])]:
+            conn.execute(
+                """INSERT INTO discovery_candidates (
+                    session_id, candidate_id, enzyme_name, ec_number, uniprot_accession,
+                    classification_6, evidence_tier_7, provenance_label,
+                    is_rejected, card_json, kinetics_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    session_id,
+                    cand.get("candidate_id", "cand"),
+                    cand.get("enzyme_name", "Unknown"),
+                    cand.get("ec_number"),
+                    cand.get("uniprot_accession"),
+                    cand.get("classification_6", "UNVERIFIED"),
+                    cand.get("evidence_tier_7", "Tier 7"),
+                    cand.get("provenance_label", "UNKNOWN"),
+                    is_rej,
+                    json.dumps(cand),
+                    json.dumps(cand.get("published_kinetic_measurements", {})),
+                    now_iso,
+                ),
+            )
+        if rate_improvement:
+            conn.execute(
+                """INSERT INTO rate_improvement_analyses (
+                    session_id, enzyme_name, target_compound, analysis_json, created_at
+                ) VALUES (?, ?, ?, ?, ?)""",
+                (
+                    session_id,
+                    rate_improvement.get("enzyme_name"),
+                    rate_improvement.get("target_compound", resolved_name),
+                    json.dumps(rate_improvement),
+                    now_iso,
+                ),
+            )
+        conn.commit()
+    return session_id
+
+
+def get_discovery_session(session_id: str) -> Optional[Dict[str, Any]]:
+    with connect() as conn:
+        _init_discovery_and_denovo_tables(conn)
+        row = conn.execute("SELECT * FROM discovery_sessions WHERE session_id = ?", (session_id,)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["chemical_verification"] = json.loads(d.pop("chemical_verification_json", "{}"))
+        d["search_audit"] = json.loads(d.pop("search_audit_json", "{}"))
+        d["auto_open_denovo"] = bool(d.get("auto_open_denovo"))
+        d["natural_enzyme_available"] = bool(d.get("natural_enzyme_available"))
+
+        cand_rows = conn.execute("SELECT * FROM discovery_candidates WHERE session_id = ? ORDER BY id ASC", (session_id,)).fetchall()
+        d["candidates"] = [json.loads(c["card_json"]) for c in cand_rows if not c["is_rejected"]]
+        d["rejected_candidates"] = [json.loads(c["card_json"]) for c in cand_rows if c["is_rejected"]]
+
+        rate_row = conn.execute("SELECT analysis_json FROM rate_improvement_analyses WHERE session_id = ? ORDER BY id DESC LIMIT 1", (session_id,)).fetchone()
+        d["rate_improvement_analysis"] = json.loads(rate_row["analysis_json"]) if rate_row else None
+
+        dnv_row = conn.execute("SELECT * FROM denovo_workflow_sessions WHERE session_id = ? ORDER BY created_at DESC LIMIT 1", (session_id,)).fetchone()
+        if dnv_row:
+            dnv = dict(dnv_row)
+            dnv["installed_tools"] = json.loads(dnv.pop("installed_tools_json", "{}"))
+            dnv["stages"] = json.loads(dnv.pop("stages_json", "{}"))
+            dnv["candidates"] = json.loads(dnv.pop("candidates_json", "[]"))
+            d["denovo_workflow"] = dnv
+        else:
+            d["denovo_workflow"] = None
+        return d
+
+
+def list_discovery_sessions(limit: int = 30) -> List[Dict[str, Any]]:
+    with connect() as conn:
+        _init_discovery_and_denovo_tables(conn)
+        rows = conn.execute(
+            "SELECT session_id, run_id, compound_query, resolved_name, decision_case, auto_open_denovo, natural_enzyme_available, created_at "
+            "FROM discovery_sessions ORDER BY created_at DESC LIMIT ?",
+            (max(1, min(limit, 100)),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def save_denovo_workflow_session(
+    design_run_id: str,
+    workflow_result: Dict[str, Any],
+    session_id: Optional[str] = None,
+) -> str:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    lead = workflow_result.get("lead_candidate") or {}
+    with connect() as conn:
+        _init_discovery_and_denovo_tables(conn)
+        conn.execute(
+            """INSERT OR REPLACE INTO denovo_workflow_sessions (
+                design_run_id, session_id, compound_name, trigger_case,
+                candidate_label, provenance_label, lead_sequence_sha256,
+                installed_tools_json, stages_json, candidates_json,
+                validation_status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                design_run_id,
+                session_id,
+                workflow_result.get("compound_name", "Unknown"),
+                workflow_result.get("trigger_case", "MANUAL"),
+                workflow_result.get("candidate_label", "COMPUTATIONAL_DE_NOVO_CANDIDATE"),
+                workflow_result.get("provenance_label", "COMPUTATIONAL PREDICTION"),
+                lead.get("sequence_sha256"),
+                json.dumps(workflow_result.get("installed_tools", {})),
+                json.dumps(workflow_result.get("stages", {})),
+                json.dumps(workflow_result.get("candidates", [])),
+                "EXPERIMENTALLY_UNVALIDATED_COMPUTATIONAL_CANDIDATE",
+                now_iso,
+            ),
+        )
+        conn.commit()
+    return design_run_id
 

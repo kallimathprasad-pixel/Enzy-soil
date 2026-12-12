@@ -18,10 +18,20 @@ from enzysoil_intelligence.models import (
     ProteinCandidate
 )
 from enzysoil_intelligence.orchestrator import ResearchOrchestrator
-from enzysoil_intelligence.providers import provider_from_environment, RuleBasedProvider
+from enzysoil_intelligence.providers import provider_from_environment
 from enzysoil_intelligence.sequence import validate_protein_sequence, parse_fasta
 from enzysoil_intelligence.tool_registry import inspect_tools
 from enzysoil_intelligence.design import DesignJob, EnzymeDesignWorkflow, UnconfiguredDesignBackend
+
+from .cloud_guard import (
+    CloudServiceUnavailableError,
+    LocalComputeBlockedError,
+    cloud_unavailable_http_exception,
+    forward_to_remote_worker,
+    get_remote_worker_url,
+    guard_or_proxy_endpoint,
+    is_cloud_worker_runtime,
+)
 
 from .connectors.ppdb import ppdb
 from .connectors.chemspider import chemspider
@@ -31,7 +41,7 @@ from .connectors.mcsa import mcsa
 from .connectors.rcsb_pdb import rcsb_pdb
 from .connectors.alphafold import alphafold
 from .connectors.ddbj import ddbj
-from .pesticide_catalog import CATALOG
+from .pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_identity_verified
 from . import db
 
 router = APIRouter(prefix="/api/intelligence", tags=["intelligence"])
@@ -164,9 +174,9 @@ async def collect_real_evidence(target_name: str) -> tuple[List[EvidenceRecord],
     except Exception:
         pass
 
-    # 4. Ingest Existing Curated Catalog / Database Candidates
-    cat_entry = CATALOG.get(target_name.lower().strip())
-    if cat_entry:
+    # 4. Ingest Existing Curated Catalog / Database Candidates (VERIFIED entries only)
+    cat_entry = get_catalog_entry(target_name)
+    if cat_entry and is_catalog_identity_verified(cat_entry):
         summary = (
             f"Curated Pesticide Profile: Class={cat_entry.get('chemical_class')}, "
             f"SMILES={cat_entry.get('smiles')}, CAS={cat_entry.get('cas_number')}. "
@@ -224,11 +234,19 @@ async def collect_real_evidence(target_name: str) -> tuple[List[EvidenceRecord],
 @router.post("/research/run")
 async def run_intelligence_research(payload: IntelligenceRunRequest):
     """
-    Executes an evidence-grounded research workflow through the EnzySoil Intelligence Engine:
-    1. Ingests real evidence from PPDB, ChemSpider, KEGG, and local databases.
-    2. Runs multi-agent planning, testable hypotheses, skeptical critique cycles, and next actions.
-    3. Persists run into SQLite audit log.
+    Executes an evidence-grounded research workflow strictly inside a remote cloud worker
+    using Cloud AI APIs (no local compute or rule-based fallback).
     """
+    remote = await guard_or_proxy_endpoint(
+        "POST",
+        "/api/intelligence/research/run",
+        operation="intelligence_research_run",
+        json_payload=payload.model_dump(),
+        timeout=180.0,
+    )
+    if remote is not None:
+        return remote
+
     evidence, candidates = await collect_real_evidence(payload.target_name)
     
     req = IntResearchRequest(
@@ -242,16 +260,18 @@ async def run_intelligence_research(payload: IntelligenceRunRequest):
         max_model_calls=payload.max_model_calls or 12
     )
 
-    provider = provider_from_environment()
-    orchestrator = ResearchOrchestrator(provider=provider, max_model_calls=req.max_model_calls)
-    
-    result = orchestrator.run(req, evidence=evidence, candidates=candidates)
+    try:
+        provider = provider_from_environment()
+        orchestrator = ResearchOrchestrator(provider=provider, max_model_calls=req.max_model_calls)
+        result = orchestrator.run(req, evidence=evidence, candidates=candidates)
+    except (CloudServiceUnavailableError, LocalComputeBlockedError) as exc:
+        raise cloud_unavailable_http_exception("intelligence_research_run", str(exc)) from exc
+
     res_dict = result.to_dict()
 
-    # Save to SQLite database
     run_id = db.save_intelligence_run(
         target_name=payload.target_name,
-        model_mode=res_dict.get("model_mode", "rule_based_fallback"),
+        model_mode=res_dict.get("model_mode", "cloud_llm"),
         status=res_dict.get("status", "completed"),
         request_data=payload.model_dump(),
         result_data=res_dict
@@ -298,8 +318,14 @@ def validate_sequence_api(payload: SequenceValidationRequest):
     return {"format": "raw_sequence", "qc": qc, "valid": qc.get("valid", False)}
 
 @router.get("/tools/status")
-def get_tools_status():
-    """Inspects live operating system binary status for BLAST+, MMseqs2, AutoDock Vina, GROMACS, and Rosetta."""
+async def get_tools_status():
+    """Reports remote cloud worker binary availability; local execution is disabled on workstations."""
+    if not is_cloud_worker_runtime():
+        try:
+            if get_remote_worker_url():
+                return await forward_to_remote_worker("GET", "/api/intelligence/tools/status", timeout=20.0)
+        except Exception:
+            pass
     return {"tools": inspect_tools()}
 
 @router.post("/design/propose")

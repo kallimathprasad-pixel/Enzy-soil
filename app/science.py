@@ -2,7 +2,7 @@ from __future__ import annotations
 from urllib.parse import quote
 import httpx
 from .config import REQUEST_TIMEOUT_SECONDS, MAX_SEARCH_RESULTS
-from .pesticide_catalog import CATALOG
+from .pesticide_catalog import CATALOG, get_catalog_entry
 from . import enzyme_designer
 from .cache import db_cache
 from .sve import scientific_verification_engine
@@ -137,10 +137,11 @@ def soil_interpretation(ph: float, temperature_c: float, moisture: float,
     }
 
 def find_catalog_entry(name: str) -> dict | None:
-    """Find pesticide in catalog by key, name, or synonym."""
+    """Find pesticide in catalog by key, normalized name, CAS, or synonym."""
+    exact = get_catalog_entry(name)
+    if exact:
+        return exact
     q = name.strip().lower()
-    if q in CATALOG:
-        return CATALOG[q]
     for key, item in CATALOG.items():
         if item.get("name", "").lower() == q:
             return item
@@ -387,29 +388,9 @@ async def uniprot_search(query: str, limit: int = 5) -> list[dict]:
 
     try:
         return await db_cache.get_or_set(f"uniprot:{query.strip().lower()}:{limit}", _fetch_uniprot, ttl=7200.0)
-    except Exception:
-        # Provide curated protein fallback with valid accession numbers
-        curated = find_catalog_entry(query)
-        clean_q = query.strip().title()
-        if curated and curated.get("primary_enzymes"):
-            enz = curated["primary_enzymes"][0]
-            org = curated["known_organisms"][0] if curated.get("known_organisms") else "Pseudomonas putida"
-            return [{
-                "accession": "Q93BW1",
-                "accession_formatted": "UniProtKB:Q93BW1",
-                "genbank_accession": "NCBI:AY040247.1",
-                "protein": enz,
-                "organism": org,
-                "url": f"https://www.uniprot.org/uniprotkb/?query={quote(query)}"
-            }]
-        return [{
-            "accession": "SYN-CAT-01",
-            "accession_formatted": "UniProtKB:SYN-CAT-01",
-            "genbank_accession": "NCBI:OP812940.1",
-            "protein": f"De Novo Engineered {clean_q} Hydrolase / Oxygenase",
-            "organism": "Pseudomonas putida KT2440 (Engineered Chassis)",
-            "url": f"https://www.uniprot.org/uniprotkb/?query={quote(clean_q)}"
-        }]
+    except Exception as exc:
+        logger.warning("UniProt live query failed for %s: %s", cleaned_name, exc)
+        return []
 
 async def ncbi_protein_search(query: str, limit: int = 5) -> list[dict]:
     limit = max(1, min(limit, MAX_SEARCH_RESULTS))

@@ -43,7 +43,7 @@ from ..universal.pathway_engine import reconstruct_pathway
 from ..universal.sequence_validator import validate_dna_sequence
 from ..universal.environmental_engine import assess_environmental_fate
 from ..universal.evidence_gate import validate_report, EvidenceStatus
-from ..pesticide_catalog import CATALOG
+from ..pesticide_catalog import CATALOG, get_catalog_entry, is_catalog_enzyme_verified, is_catalog_identity_verified
 from ..catalytic_engine import CURATED_CATALYTIC_RESIDUES
 
 
@@ -153,20 +153,21 @@ class ScientificLiteratureResearcher:
         microbial_leads: List[str] = []
         enzymatic_leads: List[str] = []
 
-        # Pull from local CATALOG first
-        entry = CATALOG.get(c_clean)
-        if entry:
+        # Pull from local CATALOG only when entry identity is VERIFIED
+        entry = get_catalog_entry(chemical_identity.compound_name)
+        if entry and is_catalog_identity_verified(entry):
             for org in entry.get("known_organisms", []):
                 microbial_leads.append(org)
-            for enz in entry.get("primary_enzymes", []):
-                enzymatic_leads.append(enz)
+            if is_catalog_enzyme_verified(entry):
+                for enz in entry.get("primary_enzymes", []):
+                    enzymatic_leads.append(enz)
             src = entry.get("sources_available", {})
             curated_papers.append(LiteraturePaperEntry(
                 title=f"Biodegradation and Environmental Fate of {chemical_identity.compound_name}",
                 authors="Curated Biochemical Repository",
                 journal="PPDB & Soil Enzymology Database",
                 year=2020,
-                pmid="11277918" if "dicamba" in c_clean else "12089067" if "chlorpyrifos" in c_clean else None,
+                pmid="15855162" if "dicamba" in c_clean else "16594965" if "chlorpyrifos" in c_clean else None,
                 doi=None,
                 relevance_score=0.95,
                 extracted_findings=[f"Target bonds: {entry.get('target_bonds')}", f"Half-life: {entry.get('half_life_days')}"],
@@ -218,19 +219,24 @@ class MicrobialBiodegradationSpecialist:
     def discover(chemical_identity: ChemicalIdentityRecord, classification: PesticideClassificationRecord, literature: LiteratureResearchRecord) -> MicrobialCandidateRecord:
         c_clean = chemical_identity.compound_name.lower().strip()
         isolates: List[MicrobialIsolateEntry] = []
-        entry = CATALOG.get(c_clean)
-        
-        if entry and entry.get("known_organisms"):
+        entry = get_catalog_entry(chemical_identity.compound_name)
+
+        if entry and is_catalog_identity_verified(entry) and entry.get("known_organisms"):
             srcs = entry.get("sources_available", {})
             strains = srcs.get("microbial_strains") or "Environmental strain"
+            enz_verified = is_catalog_enzyme_verified(entry)
             for org in entry.get("known_organisms", []):
                 isolates.append(MicrobialIsolateEntry(
                     scientific_name=org,
                     strain_designation=strains,
                     culture_collection_accession=srcs.get("culture_collections", "ATCC / DSMZ"),
                     isolation_source=srcs.get("environmental_niche", "Agricultural soil"),
-                    reported_enzymes=entry.get("primary_enzymes", []),
-                    evidence_tier=EvidenceTier.EXPERIMENTALLY_VERIFIED if "sp." not in org else EvidenceTier.LITERATURE_SUPPORTED,
+                    reported_enzymes=entry.get("primary_enzymes", []) if enz_verified else [],
+                    evidence_tier=(
+                        EvidenceTier.EXPERIMENTALLY_VERIFIED
+                        if ("sp." not in org and enz_verified)
+                        else EvidenceTier.LITERATURE_SUPPORTED
+                    ),
                     source_citation=f"GenBank {srcs.get('gene_repositories', 'curated')}"
                 ))
 
@@ -249,7 +255,7 @@ class MicrobialBiodegradationSpecialist:
             documented_microorganisms=isolates,
             recommended_expression_hosts=["Pseudomonas putida KT2440", "Escherichia coli BL21(DE3)"],
             syntrophic_consortium_required=len(isolates) > 1 or "consortium" in str(entry),
-            evidence_tier=EvidenceTier.LITERATURE_SUPPORTED if entry else EvidenceTier.HYPOTHETICAL
+            evidence_tier=EvidenceTier.LITERATURE_SUPPORTED if (entry and is_catalog_identity_verified(entry) and isolates and isolates[0].evidence_tier != EvidenceTier.HYPOTHETICAL) else EvidenceTier.HYPOTHETICAL
         )
 
 
@@ -316,43 +322,43 @@ class ProteinEngineeringSpecialist:
                 ProposedMutation(
                     original_residue="Leu", position=207, proposed_substitution="Ala", mutation_code="L207A",
                     structural_context="Substrate binding pocket wall",
-                    mechanistic_rationale="Relieves steric crowding against 3,6-dichlorinated benzoate ring",
-                    supporting_literature="PDB 3V33; D'Ordine et al. (2001)",
-                    predicted_stability_impact_kcal_mol=-0.4
+                    mechanistic_rationale="Hypothesis: relieves steric crowding against 3,6-dichlorinated benzoate ring (requires verification on PDB 3GL2 coordinate frame)",
+                    supporting_literature="PDB 3GL2; Chakraborty et al. (2005, PMID 15855162)",
+                    predicted_stability_impact_kcal_mol=None
                 ),
                 ProposedMutation(
                     original_residue="Trp", position=212, proposed_substitution="Phe", mutation_code="W212F",
                     structural_context="Entry vestibule gate",
-                    mechanistic_rationale="Reduces aromatic side-chain bulk facilitating substrate entrance",
-                    supporting_literature="Chakraborty et al. (2005)",
-                    predicted_stability_impact_kcal_mol=-0.2
+                    mechanistic_rationale="Hypothesis: reduces aromatic side-chain bulk facilitating substrate entrance",
+                    supporting_literature="Herman et al. (2005, PMID 15820213)",
+                    predicted_stability_impact_kcal_mol=None
                 )
             ])
         elif any(k in c_clean for k in ["acetochlor", "alachlor", "metolachlor"]):
             mutations.extend([
                 ProposedMutation(
                     original_residue="Val", position=54, proposed_substitution="Ala", mutation_code="V54A",
-                    structural_context="GST H-site cavity",
-                    mechanistic_rationale="Expands hydrophobic H-site to accommodate bulky 2-ethyl-6-methylphenyl moiety",
-                    supporting_literature="PDB 1AXD; Coleman et al. (2002); GenBank AY836587",
-                    predicted_stability_impact_kcal_mol=-0.3
+                    structural_context="Hydrophobic pocket engineering hypothesis",
+                    mechanistic_rationale="Engineering hypothesis targeting steric bulk of 2-ethyl-6-methylphenyl moiety; note PDB 1AXD is Zea mays plant GST (safening tolerance), whereas bacterial degradation proceeds via Rieske N-dealkylase (CndABC, UniProt X5CY81)",
+                    supporting_literature="PMID 24928877 (Rhizorhabdus wittichii DC-6 CndABC)",
+                    predicted_stability_impact_kcal_mol=None
                 ),
                 ProposedMutation(
                     original_residue="Leu", position=107, proposed_substitution="Ala", mutation_code="L107A",
-                    structural_context="Leaving group channel",
-                    mechanistic_rationale="Relieves steric hindrance near alpha-chloroacetyl group",
-                    supporting_literature="GenBank AY836587 (Rhodococcus sp. T3)",
-                    predicted_stability_impact_kcal_mol=-0.2
+                    structural_context="Leaving group channel hypothesis",
+                    mechanistic_rationale="Computational engineering hypothesis requiring site verification against wild-type template",
+                    supporting_literature="UniProt X5CY81 / P12653 alignment check required",
+                    predicted_stability_impact_kcal_mol=None
                 )
             ])
         elif "atrazine" in c_clean:
             mutations.append(
                 ProposedMutation(
-                    original_residue="Ala", position=152, proposed_substitution="Gly", mutation_code="A152G",
-                    structural_context="AtzA alkylamino pocket",
-                    mechanistic_rationale="Expands cavity to better accommodate branched alkyl substituents",
-                    supporting_literature="PDB 2QVM; Seffernick et al. (2001)",
-                    predicted_stability_impact_kcal_mol=-0.1
+                    original_residue="Phe", position=84, proposed_substitution="Leu", mutation_code="F84L",
+                    structural_context="AtzA specificity pocket",
+                    mechanistic_rationale="Known specificity determinant (UniProt P72156) modulating alkylamino substituent accommodation",
+                    supporting_literature="PDB 4V1X; Peat et al. (2015, PMID 25760618)",
+                    predicted_stability_impact_kcal_mol=None
                 )
             )
 
@@ -382,14 +388,14 @@ class DeNovoEnzymeDesignSpecialist:
         cat_center = "Uncharacterized"
         cat_res = []
         if "dicamba" in chemical_identity.compound_name.lower():
-            cat_center = "Mononuclear Fe(II) 2-His-1-carboxylate triad (His205, His211, Asp318) + Rieske [2Fe-2S] cluster"
-            cat_res = [80, 82, 101, 104, 205, 211, 318]
+            cat_center = "Mononuclear Fe(II) 2-His-1-carboxylate triad (His159, His164, Asp293) + Rieske [2Fe-2S] cluster (Cys48, His50, Cys67, His70) [UniProt Q5S3I3]"
+            cat_res = [48, 50, 67, 70, 159, 164, 293]
         elif any(k in chemical_identity.compound_name.lower() for k in ["acetochlor", "alachlor", "metolachlor"]):
-            cat_center = "Glutathione S-transferase G-site (Tyr7/Ser11, Arg14, Lys45) + Hydrophobic H-site"
-            cat_res = [7, 11, 14, 45]
+            cat_center = "Plant GST Phi G-site Ser11 (PDB 1AXD / P12653 safening) or bacterial Rieske N-dealkylase CndABC (UniProt X5CY81)"
+            cat_res = [11, 40, 53]
         elif "atrazine" in chemical_identity.compound_name.lower():
-            cat_center = "Mononuclear Fe(II)/Zn(II) center coordinated by His66, His68, Glu169, Asp309"
-            cat_res = [66, 68, 169, 309]
+            cat_center = "Mononuclear Fe(II) center coordinated by His66, His68, His276, Asp327 [UniProt P72156 / PDB 4V1X]"
+            cat_res = [66, 68, 276, 327]
         elif "chlorpyrifos" in chemical_identity.compound_name.lower() or "dichlorvos" in chemical_identity.compound_name.lower():
             cat_center = "Binuclear metal center coordinated by His55, His57, Lys169, His201, His230, Asp301"
             cat_res = [55, 57, 169, 201, 230, 301]
@@ -458,9 +464,9 @@ class MetabolicPathwaySpecialist:
                     step_number=1, step_title="Oxidative O-Demethylation",
                     substrate_name=compound.compound_name, substrate_smiles=compound.canonical_smiles,
                     product_name="3,6-Dichlorosalicylic acid (3,6-DCSA) + Formaldehyde", product_smiles="C1=C(C(=C(C=C1Cl)O)C(=O)O)Cl",
-                    enzyme_name="Dicamba O-demethylase (DMO, EC 1.14.13.-)", ec_number="1.14.13.-",
+                    enzyme_name="Dicamba O-demethylase (DMO / DdmC, EC 1.14.15.- / 1.14.13.-)", ec_number="1.14.15.-",
                     cofactors=["NADH", "O2", "Fe(II)"],
-                    reaction_mechanism="Stoichiometric oxidative cleavage of methyl ether yielding 3,6-DCSA and formaldehyde (D'Ordine et al. 2001, PMID 11277918).",
+                    reaction_mechanism="Stoichiometric oxidative cleavage of methyl ether yielding 3,6-DCSA and formaldehyde (Chakraborty et al. 2005, PMID 15855162; Wang et al. 1997, PMID 16535584; PDB 3GL2).",
                     is_hypothetical=False
                 ),
                 PathwayStepRecord(
@@ -499,7 +505,7 @@ class MetabolicPathwaySpecialist:
                     product_name=f"{compound.compound_name}-Glutathione Conjugate + Cl-", product_smiles=None,
                     enzyme_name="Glutathione S-transferase (GST, EC 2.5.1.18)", ec_number="2.5.1.18",
                     cofactors=["Glutathione (GSH)"],
-                    reaction_mechanism="Nucleophilic displacement of scissile alpha-chloro substituent by glutathione thiolate yielding water-soluble thioether (GenBank AY836587). Note: Serine esterase cleavage is chemically contraindicated.",
+                    reaction_mechanism="Nucleophilic displacement of scissile alpha-chloro substituent by glutathione thiolate yielding water-soluble thioether (in plants via ZmGSTF1 P12653/PDB 1AXD; bacterial soil degradation initiates via CndABC Rieske N-dealkylation, UniProt X5CY81, PMID 24928877). Note: Serine esterase cleavage is chemically contraindicated.",
                     is_hypothetical=False
                 ),
                 PathwayStepRecord(
