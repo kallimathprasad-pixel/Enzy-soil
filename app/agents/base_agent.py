@@ -60,7 +60,8 @@ class BaseResearchAgent(ABC):
             "summary": summary,
             "findings": findings,
             "raw_data": raw_data or {},
-            "confidence_score": max(0.0, min(1.0, confidence)),
+            "confidence_score": None,
+            "confidence_status": "NOT_CALIBRATED",
             "evidence_citations": evidence_citations,
             "uncertainties": uncertainties,
             "next_recommended_actions": next_recommended_actions
