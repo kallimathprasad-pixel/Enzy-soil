@@ -124,11 +124,11 @@ class AutonomousResearchOrchestrator:
 
         # Persist investigation into Research Memory
         end_time = datetime.now(timezone.utc).isoformat()
-        ranked_top = decision_out.get("findings", [{}])[0]
+        ranked_top = (decision_out.get("findings") or [{}])[0]
 
         summary_text = (
             f"Autonomous 10-agent investigation for {pesticide_name}: Prioritized {ranked_top.get('variant_id')} "
-            f"with composite score {ranked_top.get('composite_prioritization_score')}/100 across {cycle} critique cycles."
+            f"with no calibrated ranking across {cycle} critique cycles."
         )
 
         memory_id = memory.record_investigation(
@@ -152,8 +152,8 @@ class AutonomousResearchOrchestrator:
             title=f"{ranked_top.get('variant_id')} Catalytic Efficacy Hypothesis",
             statement=f"Engineered variant {ranked_top.get('variant_id')} accelerates biodegradation of {pesticide_name}.",
             rationale=ranked_top.get("mechanistic_rationale", "Active-site tuning"),
-            confidence_score=decision_out.get("confidence_score", 0.90),
-            critic_feedback="Passed peer critique with mandatory stop rules appended.",
+            confidence_score=0.0,  # Legacy persistence sentinel; not a measured probability
+            critic_feedback="Confidence not calibrated; independent scientific validation pending.",
             suggested_test="HPLC / Spectrophotometric assay with parent compound and metabolite standard."
         )
 
