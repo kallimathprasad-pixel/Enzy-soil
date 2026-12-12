@@ -25,14 +25,16 @@ from app.staging_ai_engine.database.persistence_manager import StagingPersistenc
 # 1. Source & Citation Verification Tests
 # ==============================================================================
 
-def test_citation_verification_valid_doi():
+def test_citation_verification_valid_doi(monkeypatch):
     rec = LiteratureEvidenceRecord(
         doi="10.1128/jb.177.21.6234-6240.1995",
         title="Purification and properties of atrazine chlorohydrolase from Pseudomonas sp. strain ADP"
     )
+    from app.staging_ai_engine.connectors.database_hub import StagingDatabaseHub
+    monkeypatch.setattr(StagingDatabaseHub, "verify_doi_online", staticmethod(lambda doi: {"exists": True, "title": rec.title}))
     is_valid, note = StagingFalseInformationFilter.verify_citation(rec)
     assert is_valid is True
-    assert "Valid DOI format" in note
+    assert "scientific claim support NOT verified" in note
 
 
 def test_citation_verification_fabricated_doi_rejection():
